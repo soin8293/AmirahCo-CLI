@@ -463,11 +463,7 @@ export function FullscreenLayout(t0) {
   return t8;
 }
 
-// Slack-style pill. Absolute overlay at bottom={0} of the scrollwrap — floats
-// over the ScrollBox's last content row, only obscuring the centered pill
-// text (the rest of the row shows ScrollBox content). Scroll-smear from
-// DECSTBM shifting the pill's pixels is repaired at the Ink layer
-// (absoluteRectsPrev third-pass in render-node-to-output.ts, #23939). Shows
+// Keep the control outside the scrolling text to avoid terminal overlay smearing. Shows
 // "Jump to bottom" when count is 0 (scrolled away but no new messages yet —
 // the dead zone where users previously thought chat stalled).
 function _temp3() {
@@ -531,7 +527,7 @@ function NewMessagesPill(t0) {
   }
   let t6;
   if ($[7] !== onClick || $[8] !== t5) {
-    t6 = <Box position="absolute" bottom={0} left={0} right={0} justifyContent="center"><Box onClick={onClick} onMouseEnter={t1} onMouseLeave={t2}>{t5}</Box></Box>;
+    t6 = <Box flexShrink={0} height={1} justifyContent="center"><Box onClick={onClick} onMouseEnter={t1} onMouseLeave={t2}>{t5}</Box></Box>;
     $[7] = onClick;
     $[8] = t5;
     $[9] = t6;

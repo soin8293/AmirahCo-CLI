@@ -309,7 +309,7 @@ import { useMessageActions, MessageActionsKeybindings, MessageActionsBar, type M
 import { setClipboard } from '../ink/termio/osc.js';
 import type { ScrollBoxHandle } from '../ink/components/ScrollBox.js';
 import { createAttachmentMessage, getQueuedCommandAttachments } from '../utils/attachments.js';
-import { intakeWorkHoldReason, savedIntakeBlockerForSession, setIntakeWorkHold } from '../services/projectRecords/intakeStore.js';
+import { intakeWorkHoldReason, savedIntakeBlockerForSession, savedIntakeReviewForSession, setIntakeWorkHold, type SavedIntakeReview } from '../services/projectRecords/intakeStore.js';
 import { dedupeQueuedTaskNotifications, filterClaimedTaskNotificationsForRestore, pendingCommandsForEmbeddedNotifications } from '../utils/taskNotificationIdentity.js';
 
 // Stable empty array for hooks that accept MCPServerConnection[] — avoids
@@ -3343,6 +3343,7 @@ export function REPL({
     return queryTerminal;
   }, [initialMcpClients, resetLoadingState, getToolUseContext, toolPermissionContext, setAppState, customSystemPrompt, onTurnComplete, appendSystemPrompt, canUseTool, mainThreadAgentDefinition, onQueryEvent, sessionTitle, titleDisabled, getAutoCompactTrackingForSession, setAutoCompactTrackingForSession, setAutoCompactTrackingForSessionIfUnchanged, queryGuard, interruptionCorrectionTracker]);
   const intakeCheckedSession = useRef<string | undefined>(initialMessages?.length ? undefined : getSessionId());
+  const [pendingIntakeReview, setPendingIntakeReview] = useState<SavedIntakeReview>();
   const onQuery = useCallback(async (newMessages: MessageType[], abortController: AbortController, shouldQuery: boolean, additionalAllowedTools: string[], mainLoopModelParam: string, onBeforeQueryCallback?: (input: string, newMessages: MessageType[]) => Promise<boolean>, input?: string, effort?: EffortValue, isInterruptionCorrectionEligible = false, onModelRequestStart?: () => void): Promise<void | false> => {
     if (shouldQuery && intakeCheckedSession.current !== getSessionId() && !intakeWorkHoldReason()) {
       const sessionId = getSessionId();
@@ -3351,6 +3352,15 @@ export function REPL({
       intakeCheckedSession.current = sessionId;
       // A newly received Stop/save failure takes precedence over this read.
       if (blocker && !intakeWorkHoldReason()) setIntakeWorkHold(blocker);
+      if (!blocker && !intakeWorkHoldReason()) {
+        const review = await savedIntakeReviewForSession(sessionId);
+        if (sessionId !== getSessionId() || intakeWorkHoldReason()) return false;
+        if (review) {
+          setIntakeWorkHold('Reopening the saved project in native review. Chat text cannot approve its PRD or activate Build.');
+          setPendingIntakeReview(review);
+          return false;
+        }
+      }
     }
     const intakeHold = intakeWorkHoldReason();
     if (shouldQuery && intakeHold) {
@@ -4288,12 +4298,20 @@ export function REPL({
     }
   }, [toolJSX]);
   useLayoutEffect(() => {
+    if (pendingIntakeReview) {
+      const review = pendingIntakeReview;
+      setPendingIntakeReview(undefined);
+      void onSubmit(review.kind === 'project' ? `/start --project ${review.projectId}` : '/start --projects', {
+        setCursorOffset: () => {}, clearBuffer: () => {}, resetHistory: () => {},
+      }).catch(logError);
+      return;
+    }
     if (startupGuideShown.current || initialMessages?.length || process.env.AMIRAHCO_STARTUP_QUESTIONS !== '1') return;
     startupGuideShown.current = true;
     void onSubmit('/start', {
       setCursorOffset: () => {}, clearBuffer: () => {}, resetHistory: () => {},
     }).catch(logError);
-  }, [onSubmit, initialMessages]);
+  }, [onSubmit, initialMessages, pendingIntakeReview]);
 
   // Handlers for auto-run /issue or /good-claude (defined after onSubmit)
   const handleAutoRunIssue = useCallback(() => {

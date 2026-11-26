@@ -106,7 +106,8 @@ describe('native tester request identity', () => {
     const original={...init,headers:{Authorization:'Bearer existing-provider-key'}}
     expect(isTesterWireRequest(original)).toBe(false)
     expect(prepareTesterWireRequest(endpoint+'/chat/completions',original,'session')).toBe(original)
-    expect(()=>prepareTesterWireRequest(endpoint+'/chat/completions',{...init,body:'{"model":"auto"}'},'session')).toThrow()
+    const resumed=prepareTesterWireRequest(endpoint+'/chat/completions',{...init,body:'{"model":"old-session-model"}'},'session')
+    expect(JSON.parse(String(resumed.body)).model).toBe(HOSTED_TESTER_MODEL)
     expect(()=>prepareTesterWireRequest(endpoint+'/embeddings',init,'session')).toThrow()
     expect(()=>prepareTesterWireRequest('http://testers.example/v1/chat/completions',init,'session')).toThrow()
   })

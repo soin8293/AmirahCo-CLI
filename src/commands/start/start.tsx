@@ -3,6 +3,8 @@ import React,{createContext,useContext,useEffect,useRef,useState} from 'react'
 import {randomUUID} from 'node:crypto'
 import {clarificationInputHash,clarificationPrompt,currentClarification,parseClarification,clarificationState,type ClarificationState,type PersonalizedRequester} from './clarification.js'
 import {requestPersonalizedQuestions} from './personalizedQuestions.js'
+import {sessionContextNotes} from './sessionContextNotes.js'
+import type {Message} from '../../types/message.js'
 import {QuestionLoading} from './QuestionLoading.js'
 import {clarificationFailureMessage} from './clarification.js'
 import {requestPrd} from './prd.js'
@@ -31,6 +33,7 @@ import {getBundledWorkflowPaths} from '../../services/projectRecords/workflowPat
 import {resolveWorkflowPython,runtimeCommand} from '../../services/projectRecords/workflowRuntime.js'
 
 const Done=createContext<LocalJSXCommandOnDone>(()=>{})
+const ContextMessages=createContext<readonly Message[]>([])
 const STEP={access:14,home:0,idea:1,needs:2,success:3,notes:4,helpers:5,review:6,edit:7,name:8,folder:9,projects:10,recovery:11,clarification:12,prd:13}
 type SessionUI={session:NativeIntakeSession;busy:boolean;error:string;status:string;permissionMode:string;model:string;requester:PersonalizedRequester;prdRequester:PrdRequester;abortAI:{current:AbortController|null};receivedStop:()=>void;run:(work:()=>Promise<IntakeSnapshot>,after:()=>void)=>Promise<void>;retry:()=>void;reset:()=>void}
 const Session=createContext<SessionUI>(null!)
@@ -52,7 +55,7 @@ function DraftStatus(){
   },{context:'Intake'})
   return <Box flexDirection="column">{state.status&&<Text dimColor>{state.status}</Text>}{state.error&&<Text color="error">{state.error} · {retryKey} retry original save</Text>}<Text dimColor>{state.busy?'Saving locally… Stop remains available.':`${stopKey} stop · Enter ${wizard.currentStepIndex===STEP.prd?'select':'saves answers'}`}</Text></Box>
 }
-function Guide({onDone,provided,requester,prdRequester,permissionMode,model}:{onDone:LocalJSXCommandOnDone;provided?:NativeIntakeSession;requester:PersonalizedRequester;prdRequester:PrdRequester;permissionMode:string;model:string}){
+function Guide({onDone,provided,requester,prdRequester,permissionMode,model,resumeTarget,chooseProject}:{onDone:LocalJSXCommandOnDone;provided?:NativeIntakeSession;requester:PersonalizedRequester;prdRequester:PrdRequester;permissionMode:string;model:string;resumeTarget?:string;chooseProject?:boolean}){
   const abortAI=useRef<AbortController|null>(null)
   const [session]=useState(()=>{
     return provided||new NativeIntakeSession(new IntakeStore(intakeStateRoot()),getSessionId())
@@ -76,28 +79,46 @@ function Guide({onDone,provided,requester,prdRequester,permissionMode,model}:{on
     }finally{setBusy(false)}
   }
   useEffect(()=>()=>{abortAI.current?.abort();void session.store.close()},[session])
-  return <Session.Provider value={{session,busy,error,status,permissionMode,model,requester,prdRequester,abortAI,receivedStop:()=>setStatus('Stop received · capture pending; not yet saved'),run,retry:()=>{void retryWork.current()},reset:()=>{abortAI.current?.abort();session.newDraft();setStatus('');setError('')}}}><Done.Provider value={onDone}><WizardProvider steps={STEPS} initialData={{}} onComplete={()=>onDone()} onCancel={()=>onDone()} title="AMIRAHCO CLI" showStepCounter={false}/></Done.Provider></Session.Provider>
+  return <Session.Provider value={{session,busy,error,status,permissionMode,model,requester,prdRequester,abortAI,receivedStop:()=>setStatus('Stop received · capture pending; not yet saved'),run,retry:()=>{void retryWork.current()},reset:()=>{abortAI.current?.abort();session.newDraft();setStatus('');setError('')}}}><Done.Provider value={onDone}><WizardProvider steps={STEPS} initialData={{...(resumeTarget?{resumeProjectId:resumeTarget}:{}),...(chooseProject?{chooseSavedProject:true}:{})}} onComplete={()=>onDone()} onCancel={()=>onDone()} title="AMIRAHCO CLI" showStepCounter={false}/></Done.Provider></Session.Provider>
 }
 function Options({title,help,options,select,back,visibleOptionCount=5}:{title:string;help?:string;options:{value:string;label:string;description?:string;disabled?:boolean}[];select:(value:string)=>void;back?:()=>void;visibleOptionCount?:number}){
   const wizard=useWizard()
-  const [focused,setFocused]=useState(()=>options[0]?.value)
-  useEffect(()=>{if(!options.some(option=>option.value===focused))setFocused(options[0]?.value)},[options,focused])
+  const available=options.filter(option=>!option.disabled)
+  const [selection,setFocused]=useState(()=>available[0]?.value)
+  const focused=available.some(option=>option.value===selection)?selection:available[0]?.value
   useInput((input,key,event)=>{
     const move=key.downArrow||(key.ctrl&&input==='n')||input==='j'?1:key.upArrow||(key.ctrl&&input==='p')||input==='k'?-1:0
-    if(move&&options.length){
-      setFocused(currentValue=>{
-        const current=Math.max(0,options.findIndex(option=>option.value===currentValue))
-        return options[(current+move+options.length)%options.length]?.value
-      })
+    if(move){
+      if(available.length){
+        setFocused(currentValue=>{
+          const current=Math.max(0,available.findIndex(option=>option.value===currentValue))
+          return available[(current+move+available.length)%available.length]?.value
+        })
+      }
       event.stopImmediatePropagation();return
     }
-    if(key.return&&focused&&!options.find(option=>option.value===focused)?.disabled){select(focused);event.stopImmediatePropagation();return}
+    if(key.return){if(focused)select(focused);event.stopImmediatePropagation();return}
     if(key.escape){(back||wizard.goBack)();event.stopImmediatePropagation()}
   })
-  return <Box flexDirection="column"><Text bold>{title}</Text>{help&&<Text>{help}</Text>}<Select key={focused} options={options} defaultFocusValue={focused} visibleOptionCount={visibleOptionCount} hideIndexes={true} inlineDescriptions={true} isNavigationDisabled={true}/><Text dimColor>↑/↓ choose · Enter select · Esc back</Text></Box>
+  return <Box flexDirection="column"><Text bold color="success">{title}</Text>{help&&<Text color="text">{help}</Text>}<Select key={focused} options={options.map(option=>({...option,color:option.value===focused?'success':undefined}))} defaultFocusValue={focused} visibleOptionCount={visibleOptionCount} hideIndexes={true} inlineDescriptions={true} isDisabled={available.length===0} isNavigationDisabled={true}/><Text dimColor>↑/↓ choose · Enter select · Esc back</Text></Box>
 }
 function Home(){
   const wizard=useWizard();const done=useContext(Done);const [notice]=useState('');const state=useContext(Session)
+  useEffect(()=>{
+    const id=wizard.wizardData.resumeProjectId
+    if(wizard.wizardData.chooseSavedProject){wizard.updateWizardData({chooseSavedProject:false});wizard.goToStep(STEP.projects);return}
+    if(typeof id!=='string')return
+    wizard.updateWizardData({resumeProjectId:undefined})
+    void state.run(async()=>{
+      const saved=await state.session.open(id)
+      return saved.stopped||state.session.hasExplicitStop||saved.projectionPending||saved.recoveryError?saved:state.session.resume()
+    },()=>{
+      const saved=state.session.snapshot!
+      wizard.setWizardData({...saved.answers,clarification:saved.clarification,editing:false})
+      wizard.goToStep(saved.stopped||state.session.isStopped?STEP.recovery:saved.prd?STEP.prd:saved.phase==='context_ready'?STEP.review:saved.step)
+    })
+  },[])
+
   return <Options title="What would you like to do?" visibleOptionCount={6} help={wizard.wizardData.testerConnected?'Tester key saved. Choose a chat or project.':notice||'Start something new or reopen saved work.'} options={[{value:'new',label:'New project',description:'Guided setup, PRD, and project work'},{value:'open',label:'Open saved project',description:'Continue setup or PRD review'},{value:'history',label:'Session history',description:'Reopen a previous chat or project'},{value:'settings',label:'Settings',description:'Models, permissions, and preferences'},{value:'chat',label:'New chat',description:'Start chatting immediately'},{value:'api',label:'Add API key',description:'Set up or change your AI access'}]} select={value=>{
     if(state.busy)return
     if(value==='new'){state.reset();wizard.setWizardData({editing:false});wizard.goToStep(STEP.idea)}
@@ -140,14 +161,16 @@ function Review(){
   const setAppState=useSetAppState()
   const scroll=useRef<ScrollBoxHandle>(null)
   const submitted=useRef(false)
-  const error=projectContextError(data)
   const state=useContext(Session)
-  return <Box flexDirection="column"><Text bold>Review your project context</Text><ScrollKeybindingHandler scrollRef={scroll} isActive={true}/><ScrollBox ref={scroll} height={3} flexDirection="column"><Text>{contextSummary(data)}</Text></ScrollBox><Text color={error?'error':undefined}>{error||'Continue with the lead to review context and resolve remaining gaps. Building comes later.'}</Text><Options title="Next" options={[{value:'use',label:'Continue context with AI',disabled:Boolean(error)},{value:'edit',label:'Edit answers or project details'},{value:'save',label:'Save context only',disabled:Boolean(error)},{value:'home',label:'Back to home'},{value:'prd',label:'Create or review PRD',disabled:Boolean(error)}]} select={value=>{
+  const messages=useContext(ContextMessages)
+  const reviewed={...data,notes:state.session.snapshot?sessionContextNotes(messages,{...state.session.snapshot,answers:{...state.session.snapshot.answers,notes:String(data.notes??state.session.snapshot.answers.notes??'')}},state.session.sessionId):data.notes}
+  const error=projectContextError(reviewed)
+  return <Box flexDirection="column"><Text bold>Review your project context</Text><ScrollKeybindingHandler scrollRef={scroll} isActive={true}/><ScrollBox ref={scroll} height={3} flexDirection="column"><Text>{contextSummary(reviewed)}</Text></ScrollBox><Text color={error?'error':undefined}>{error||'Confirm these answers to save them and automatically draft a PRD for review. Building comes later.'}</Text><Options title="Next" options={[{value:'use',label:'Confirm context and draft PRD',disabled:Boolean(error)},{value:'edit',label:'Edit answers or project details'},{value:'save',label:'Save context only',disabled:Boolean(error)},{value:'home',label:'Back to home'},{value:'prd',label:'Create or review PRD',disabled:Boolean(error)},{value:'discuss',label:'Continue context with AI',description:'Discuss more before confirming'}]} select={value=>{
       if(state.busy)return
     if(value==='edit')wizard.goToStep(STEP.edit)
     else if(value==='home')wizard.goToStep(STEP.home)
-    else if(value==='prd'&&!error){void state.run(()=>state.session.save(answers(data),STEP.review,'context_ready',typeof data.clarification==='string'?data.clarification:undefined),()=>{if(state.session.isStopped){wizard.goToStep(STEP.recovery);return}wizard.updateWizardData({generatePrd:!state.session.snapshot?.prdRequest});wizard.goToStep(STEP.prd)})}
-    else if(!error&&!submitted.current){void state.run(()=>state.session.save(answers(data),STEP.review,'context_ready',typeof data.clarification==='string'?data.clarification:undefined),()=>{if(state.session.isStopped||state.session.snapshot?.stopped){wizard.goToStep(STEP.recovery);return}submitted.current=true;exitTeammateView(setAppState);completeProjectContext(data,done,undefined,value==='save'?'save':'continue')})}
+    else if((value==='prd'||value==='use')&&!error){void state.run(()=>state.session.save(answers(reviewed),STEP.review,'context_ready',typeof data.clarification==='string'?data.clarification:undefined),()=>{if(state.session.isStopped){wizard.goToStep(STEP.recovery);return}wizard.updateWizardData({notes:reviewed.notes,generatePrd:state.session.snapshot?.prdRequest?.status!=='requested'&&(!state.session.snapshot?.prd||Boolean(state.session.snapshot.prd.stale))});wizard.goToStep(STEP.prd)})}
+    else if(!error&&!submitted.current){void state.run(()=>state.session.save(answers(reviewed),STEP.review,'context_ready',typeof data.clarification==='string'?data.clarification:undefined),()=>{if(state.session.isStopped||state.session.snapshot?.stopped){wizard.goToStep(STEP.recovery);return}submitted.current=true;exitTeammateView(setAppState);completeProjectContext(reviewed,done,undefined,value==='save'?'save':'continue')})}
   }}/></Box>
 }
 function EditDetails(){
@@ -221,7 +244,11 @@ function PrdReview(){
   const [pending,setPending]=useState(false),[problem,setProblem]=useState(''),[editing,setEditing]=useState(false)
   const [change,setChange]=useState(()=>state.session.snapshot?.prdRequest?.status==='requested'?state.session.snapshot.prdRequest.changeRequest:''),[cursor,setCursor]=useState(0)
   const scroll=useRef<ScrollBoxHandle>(null),entered=useRef(false)
+  useRegisterKeybindingContext('PrdReview',true)
+  const pagePrd=(direction:number)=>{const pane=scroll.current;if(pane)pane.scrollBy(direction*Math.max(1,pane.getViewportHeight()-1))}
+  useKeybindings({'prd:pageUp':()=>pagePrd(-1),'prd:pageDown':()=>pagePrd(1)},{context:'PrdReview'})
   const snapshot=state.session.snapshot,prd=snapshot?.prd
+  useEffect(()=>{scroll.current?.scrollTo(0)},[prd?.revision])
   useInput((_,key,event)=>{if(key.escape&&editing){setEditing(false);event.stopImmediatePropagation()}})
   useEffect(()=>()=>{state.abortAI.current?.abort()},[state.abortAI])
   function generate(instruction:string){
@@ -251,17 +278,18 @@ function PrdReview(){
   },[])
   const blocked=state.busy||pending||state.session.isStopped||Boolean(snapshot?.stopped)
   const material=Boolean(prd?.content.openQuestions.length||prd?.content.requirements.some(r=>r.openQuestions.length))
+  const questions=[...new Set([...(prd?.content.openQuestions||[]),...(prd?.content.requirements.flatMap(r=>r.openQuestions)||[])])]
   const status=pending?'Creating your PRD…':snapshot?.prdRequest?.status==='requested'?'A draft request is unfinished':!prd?'Create your PRD':prd.stale?'Your saved answers changed — update this PRD':prd.projectionPending?'PRD saved; document repair needed':snapshot?.activation?'Build activated — reopen the same project run':prd.approved?'PRD approved — ready to Build':`Review PRD · revision ${prd.revision}`
   const lines=prd?[
-    prd.content.title,prd.content.summary,'',...prd.content.requirements.flatMap(r=>[
+    ...(questions.length?['Questions to answer before approval',...questions.map(question=>`• ${question}`),'']:[]),prd.content.title,prd.content.summary,'',...prd.content.requirements.flatMap(r=>[
       `${r.key} [${r.scope}; ${r.priority}] ${r.outcome}`,`  Owner sources: ${r.sourceFields.join(', ')}`,...r.exclusions.map(x=>`  Excluded: ${x}`),...r.criteria.map(c=>`  ${r.key}-${c.key}: ${c.description} (${c.method}; ${c.blocking?'blocking':'nonblocking'}; not performed)`),...r.openQuestions.map(x=>`  Open question: ${x}`),'',
     ]),'Proposed assumptions',...(prd.content.assumptions.length?prd.content.assumptions:['None recorded.']),'','Material open questions',...(prd.content.openQuestions.length?prd.content.openQuestions:['None recorded.']),'','Applied owner changes',...(prd.ownerChanges?.length?prd.ownerChanges:['None recorded.']),'','Saved owner input',...Object.entries(snapshot!.answers).map(([key,value])=>`${key}: ${value}`),...(snapshot!.clarification?[`Personalized questions and responses: ${snapshot!.clarification}`]:[]),...(snapshot!.prdRequest?.changeRequest?[`Your revision request: ${snapshot.prdRequest.changeRequest}`]:[]),'',`PRD.md: ${prd.file}`,'Referenced files and URLs were not opened during this tool-free drafting step.',
   ].join('\n'):'Your saved answers become a proposed PRD and database records. You will review and approve its current revision before any later Start action. Creating a draft uses your configured AI.'
-  return <Box flexDirection="column"><Text bold>{status}</Text><ScrollKeybindingHandler scrollRef={scroll} isActive={true}/><ScrollBox ref={scroll} height={Math.max(3,Math.min(12,rows-19))} flexDirection="column"><Text>{lines}</Text></ScrollBox>
+  return <Box flexDirection="column"><Text bold color="success">{status}</Text><ScrollBox ref={scroll} followContent={false} height={Math.max(3,Math.min(8,Math.floor(rows*.75)-14))} flexDirection="column"><Text color="text">{lines}</Text></ScrollBox><Text dimColor>PgUp/PgDn scroll the PRD</Text>
     {problem&&<Text color="error">{problem}</Text>}
     {!pending&&snapshot?.prdRequest?.status==='requested'&&<Text>A previous request is unfinished. It will not replay automatically. Generate a new draft sends a new AI request.</Text>}
-    {material&&<Text>Resolve the open questions before approval. Use Request changes to supply the missing answers.</Text>}
-    {editing?<Box flexDirection="column"><Text>What should change? Include answers to any open questions.</Text><TextInput value={change} onChange={setChange} cursorOffset={cursor} onChangeCursorOffset={setCursor} columns={Math.max(10,columns-8)} maxVisibleLines={3} multiline={true} focus={true} showCursor={true} disableEscapeDoublePress={true} onSubmit={value=>{if(!value.trim()){setProblem('Describe the change before sending it.');return}if(Buffer.byteLength(value,'utf8')>4096){setProblem('Keep the change request within 4 KiB. Your text has not been truncated.');return}generate(value)}}/></Box>:<Options title="PRD actions" back={()=>wizard.goToStep(STEP.review)} help="Approval records this exact revision only. Build is the separate action that activates and continues immediately." options={[
+    {material&&<Text color="warning">Approval is locked: {questions.length} unanswered {questions.length===1?'question':'questions'}. Choose Request changes.</Text>}
+    {editing?<Box flexDirection="column"><Text>What should change? Include answers to any open questions.</Text><TextInput value={change} onChange={setChange} cursorOffset={cursor} onChangeCursorOffset={setCursor} columns={Math.max(10,columns-8)} maxVisibleLines={3} multiline={true} focus={true} showCursor={true} disableEscapeDoublePress={true} onSubmit={value=>{if(!value.trim()){setProblem('Describe the change before sending it.');return}if(Buffer.byteLength(value,'utf8')>4096){setProblem('Keep the change request within 4 KiB. Your text has not been truncated.');return}generate(value)}}/></Box>:<Options key={status} title="PRD actions" back={()=>wizard.goToStep(STEP.review)} help="Approve the current PRD, then choose Build to start. Dim actions are locked." options={[
       {value:'build',label:snapshot?.activation?'Continue this build':'Build this project',disabled:blocked||!prd?.approved||prd.stale||prd.projectionPending},
       {value:'approve',label:'Approve this PRD',disabled:blocked||!prd||prd.stale||prd.projectionPending||material||prd.approved||snapshot?.prdRequest?.status!=='done'},
       {value:'edit',label:'Request changes',disabled:blocked||!prd},
@@ -317,4 +345,4 @@ function PrdReview(){
 }
 function Access(){const wizard=useWizard(),done=useContext(Done);return <TesterAccessSetup onBack={()=>wizard.goToStep(STEP.home)} onConnected={()=>{wizard.updateWizardData({testerConnected:true});wizard.goToStep(STEP.home)}} onOtherProvider={()=>done(undefined,{nextInput:'/provider',submitNextInput:true,shouldQuery:false})}/>}
 const STEPS=[Home,Idea,Needs,Success,Notes,Helpers,Review,EditDetails,Name,Folder,Projects,Recovery,Personalized,PrdReview,Access].map(Component=>function StoredNativeStep(){return <Box flexDirection="column"><Component/><DraftStatus/></Box>})
-export async function call(onDone:LocalJSXCommandOnDone,context?:{options?:{mainLoopModel?:string};abortController?:AbortController;getAppState?:()=>{toolPermissionContext:{mode:string}}},_args?:string,provided?:NativeIntakeSession,requester?:PersonalizedRequester,prdRequester?:PrdRequester){return <Guide onDone={onDone} provided={provided} permissionMode={context?.getAppState?.().toolPermissionContext.mode||'default'} model={context?.options?.mainLoopModel||'configured-route'} prdRequester={prdRequester||((snapshot,change,signal,mayIssue)=>requestPrd(snapshot,change,context?.abortController?AbortSignal.any([signal,context.abortController.signal]):signal,mayIssue,context?.options?.mainLoopModel))} requester={requester||((facts,signal,mayIssue)=>requestPersonalizedQuestions(facts,context?.abortController?AbortSignal.any([signal,context.abortController.signal]):signal,mayIssue,context?.options?.mainLoopModel))}/>}
+export async function call(onDone:LocalJSXCommandOnDone,context?:{messages?:Message[];options?:{mainLoopModel?:string};abortController?:AbortController;getAppState?:()=>{toolPermissionContext:{mode:string}}},_args?:string,provided?:NativeIntakeSession,requester?:PersonalizedRequester,prdRequester?:PrdRequester){return <ContextMessages.Provider value={context?.messages||[]}><Guide onDone={onDone} provided={provided} resumeTarget={/^--project ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(_args?.trim()||'')?.[1]} chooseProject={_args?.trim()==='--projects'} permissionMode={context?.getAppState?.().toolPermissionContext.mode||'default'} model={context?.options?.mainLoopModel||'configured-route'} prdRequester={prdRequester||((snapshot,change,signal,mayIssue)=>requestPrd(snapshot,change,context?.abortController?AbortSignal.any([signal,context.abortController.signal]):signal,mayIssue,context?.options?.mainLoopModel))} requester={requester||((facts,signal,mayIssue)=>requestPersonalizedQuestions(facts,context?.abortController?AbortSignal.any([signal,context.abortController.signal]):signal,mayIssue,context?.options?.mainLoopModel))}/></ContextMessages.Provider>}

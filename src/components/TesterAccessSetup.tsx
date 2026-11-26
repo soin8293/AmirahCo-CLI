@@ -63,7 +63,7 @@ export function TesterAccessSetup({ onBack, onOtherProvider, onConnected, connec
     <Text bold>Add API key</Text>
     {mode === 'choose' ? <Select options={[
       {value:'account',label:'Sign in for tester access',description:'Use Google to request access or check your approval'},
-      {value:'tester',label:'Enter tester access key',description:'Use the access key you received from AmirahCo'},
+      {value:'tester',label:'Paste API key',description:'Connect an AmirahCo tester key directly'},
       {value:'other',label:'Connect another provider',description:'Use your own provider account or API key'},
       {value:'back',label:'Back'},
     ]} hideIndexes={true} onChange={value => {

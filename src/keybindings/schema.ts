@@ -30,6 +30,7 @@ export const KEYBINDING_CONTEXTS = [
   'Select',
   'Plugin',
   'Intake',
+  'PrdReview',
 ] as const
 
 /**
@@ -58,6 +59,7 @@ export const KEYBINDING_CONTEXT_DESCRIPTIONS: Record<
   Select: 'When a select/list component is focused',
   Plugin: 'When the plugin dialog is open',
   Intake: 'While the native saved-intake questions are open',
+  PrdReview: 'While reviewing the saved project requirements',
 }
 
 /**
@@ -66,6 +68,8 @@ export const KEYBINDING_CONTEXT_DESCRIPTIONS: Record<
 export const KEYBINDING_ACTIONS = [
   'intake:stop',
   'intake:retry',
+  'prd:pageUp',
+  'prd:pageDown',
   // App-level actions (Global context)
   'app:interrupt',
   'app:exit',

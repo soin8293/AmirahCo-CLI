@@ -6,6 +6,15 @@ export function isTesterWireRequest(init: RequestInit): boolean {
   return /^Bearer sk-tp-[a-f0-9]{48}$/.test(new Headers(init.headers).get('authorization') ?? '')
 }
 
+export async function isUnadmittedTesterRateLimit(response: Response): Promise<boolean> {
+  if (response.status !== 429 || response.headers.has('x-amirahco-action-id') ||
+    !/^(?:[1-9]|[1-5][0-9]|60)$/.test(response.headers.get('retry-after') ?? '')) return false
+  try {
+    const body = await response.clone().json()
+    return body?.error?.type === 'tester_access_error' && body.error.code === 'tester_rate_limited'
+  } catch { return false }
+}
+
 export function prepareTesterWireRequest(url: string, init: RequestInit, sessionId: string): RequestInit {
   if (!isTesterWireRequest(init)) return init
   const endpoint = new URL(url)
@@ -14,12 +23,14 @@ export function prepareTesterWireRequest(url: string, init: RequestInit, session
     !sessionId || typeof init.body !== 'string') {
     throw new Error('Tester request could not be bound to its secure connection and session.')
   }
-  const parsed = z.object({ model: z.literal(HOSTED_TESTER_MODEL),
+  const parsed = z.object({ model: z.string().min(1),
     max_tokens: z.number().optional(), max_completion_tokens: z.number().optional(),
     max_output_tokens: z.number().optional(),
   }).passthrough().safeParse(JSON.parse(init.body))
   if (!parsed.success) throw new Error('Tester access cannot switch to another model or route.')
   const body = parsed.data
+  // Resumed sessions can retain an old model; tester credentials always use their fixed profile.
+  body.model = HOSTED_TESTER_MODEL
   const limits = [body.max_tokens, body.max_completion_tokens, body.max_output_tokens]
     .filter((value): value is number => value !== undefined && Number.isFinite(value) && value > 0)
   const limit = Math.max(1, Math.floor(Math.min(8192, ...limits)))

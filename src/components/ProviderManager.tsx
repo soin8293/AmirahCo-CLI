@@ -1,4 +1,5 @@
 import figures from 'figures'
+import { HOSTED_TESTER_BASE_URL, HOSTED_TESTER_MODEL, HOSTED_TESTER_PROFILE } from '../constants/hostedTesterEndpoint.js'
 import * as React from 'react'
 import { DEFAULT_CODEX_BASE_URL } from '../services/api/providerConfig.js'
 import { Box, Text, useInput } from '../ink.js'
@@ -1912,6 +1913,12 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     profileId: string | null = editingProfileId,
     options: { deferNavigation?: boolean; onSaved?: () => void } = {},
   ): void {
+    if (/^sk-tp-[a-f0-9]{48}$/.test(nextDraft.apiKey.trim())) {
+      if (!HOSTED_TESTER_BASE_URL) { setErrorMessage('Tester access is unavailable.'); return }
+      provider = 'openai'
+      nextDraft = { ...nextDraft, name: HOSTED_TESTER_PROFILE, apiKey: nextDraft.apiKey.trim(),
+        baseUrl: HOSTED_TESTER_BASE_URL, model: HOSTED_TESTER_MODEL, apiFormat: 'chat_completions' }
+    }
     if (
       provider === 'custom-anthropic' &&
       (isSetupPlaceholder(nextDraft.baseUrl) ||

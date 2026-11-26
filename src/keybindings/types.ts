@@ -20,10 +20,13 @@ export type KeybindingContextName =
   | 'Select'
   | 'Plugin'
   | 'Intake'
+  | 'PrdReview'
 
 export type KeybindingAction =
   | 'intake:stop'
   | 'intake:retry'
+  | 'prd:pageUp'
+  | 'prd:pageDown'
   | 'app:interrupt'
   | 'app:exit'
   | 'app:toggleTodos'

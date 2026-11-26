@@ -1,5 +1,13 @@
 import {expect,test} from 'bun:test'
 import {clarificationInputHash,clarificationPrompt,currentClarification,decodeQuestions,clarificationState,clarificationFailureMessage} from './clarification.js'
+
+test('tester allowance exhaustion is not presented as a temporary capacity wait',()=>{
+ const message=clarificationFailureMessage(new Error('429 {"error":{"code":"tester_allowance_exhausted"}}'))
+ expect(message).toContain('cannot cover this request')
+ expect(message).toContain('does not replenish')
+ expect(message).not.toContain('temporarily')
+ expect(clarificationFailureMessage(new Error('tester_rate_limited'))).toContain('rate is temporarily limited')
+})
 import {projectContext,recommendAgents} from './projectContext.js'
 const facts={idea:'A local CSV tracker',needs:'Import CSV; never upload bank data',success:'Accurate monthly totals',notes:''}
 const q={intent:'csv-columns',question:'Which CSV columns are provided?',why:'Import behavior depends on the actual file format.',basedOn:['idea','needs']}

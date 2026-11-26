@@ -48,6 +48,8 @@ export function decodeQuestions(text:string,facts:Record<string,unknown>):Questi
 export function clarificationFailureMessage(error:unknown):string {
   const message=error instanceof Error?error.message:''
   const status=typeof error==='object'&&error!==null?'status' in error?Number(error.status):0:0
+  if(/tester_allowance_exhausted/.test(message))return 'The remaining tester allowance cannot cover this request. Waiting or sending continue does not replenish it. Use another configured connection or request an allowance review; saved answers remain intact.'
+  if(/tester_rate_limited/.test(message))return 'The tester request rate is temporarily limited. Wait for the retry countdown before sending another request; saved answers remain intact.'
   if(/profile.*not found|model.*not found|unknown model/i.test(message))return 'The selected model or routing profile is unavailable. Choose an available model in Settings, then retry.'
   if(/output limit/i.test(message))return 'The AI response reached its output limit. Request a more compact response or retry; nothing incomplete was saved.'
   if(status===401||status===403||/\b(401|403|unauthorized|authentication)\b/i.test(message))return 'Your AI connection rejected authentication. Check the selected connection in Settings, then retry.'

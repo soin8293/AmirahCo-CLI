@@ -43,3 +43,38 @@ test.each(['network','quota'] as const)('native %s failure cannot cause a second
   try{await client().beta.messages.create(params)}catch(error){caught=error}
   expect(calls).toBe(1);expect(caught).toBeDefined();expect(isOpenAIRequestNonReplayable(caught)).toBe(true)
 })
+
+test('pre-admission rate limit uses native countdown and retries the same action once',async()=>{
+  const {withRetry}=await import('./withRetry.js')
+  const seen:RequestInit[]=[]
+  fakeFetch(async(_input,init)=>{
+    seen.push(init??{})
+    if(seen.length===1)return Response.json({error:{type:'tester_access_error',code:'tester_rate_limited'}},{status:429,headers:{'Retry-After':'1'}})
+    return Response.json({id:'fixture-after-wait',object:'chat.completion',model:'qwen38',choices:[{index:0,message:{role:'assistant',content:'READY'},finish_reason:'stop'}],usage:{prompt_tokens:4,completion_tokens:2,total_tokens:6}})
+  })
+  const controller=new AbortController(),native=client(),waits:number[]=[]
+  const run=withRetry(async()=>native as never,async c=>(c as unknown as Client).beta.messages.create(params,{signal:controller.signal}),{maxRetries:1,model:'auto:amirahco-partners',thinkingConfig:{type:'disabled'},signal:controller.signal})
+  let output:unknown
+  while(true){const next=await run.next();if(next.done){output=next.value;break}waits.push(next.value.retryInMs)}
+  expect(waits).toEqual([1000]);expect(seen).toHaveLength(2)
+  expect(new Headers(seen[0]!.headers).get('idempotency-key')).toBe(new Headers(seen[1]!.headers).get('idempotency-key'))
+  expect(JSON.stringify(output)).toContain('READY')
+})
+
+test('Stop during native tester rate wait prevents a second request',async()=>{
+  const {withRetry}=await import('./withRetry.js')
+  let calls=0
+  fakeFetch(async()=>{calls++;return Response.json({error:{type:'tester_access_error',code:'tester_rate_limited'}},{status:429,headers:{'Retry-After':'1'}})})
+  const controller=new AbortController(),native=client()
+  const run=withRetry(async()=>native as never,async c=>(c as unknown as Client).beta.messages.create(params,{signal:controller.signal}),{maxRetries:1,model:'auto:amirahco-partners',thinkingConfig:{type:'disabled'},signal:controller.signal})
+  const first=await run.next();expect(first.done).toBe(false);controller.abort()
+  await expect(run.next()).rejects.toBeDefined();expect(calls).toBe(1)
+})
+
+test.each(['missing-proof','already-admitted'] as const)('rate-shaped %s errors remain non-replayable',async kind=>{
+ let calls=0
+ fakeFetch(async()=>{calls++;return Response.json({error:{type:'tester_access_error',code:'tester_rate_limited'}},{status:429,headers:kind==='already-admitted'?{'Retry-After':'1','X-AmirahCo-Action-ID':'original-admitted'}:{}})})
+ let caught:unknown
+ try{await client().beta.messages.create(params)}catch(error){caught=error}
+ expect(calls).toBe(1);expect(isOpenAIRequestNonReplayable(caught)).toBe(true)
+})

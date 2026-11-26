@@ -50,7 +50,7 @@ export function formatStartupLoadingFrame(frame, seconds, columns = 80, color = 
   const suffix = ` ${seconds}s`
   const cells = Math.max(3, Math.min(22, available - prefix.length - suffix.length - 2))
   const active = frame % (cells + 3) - 3
-  const bar = Array.from({length: cells}, (_, i) => i >= active && i < active + 3 ? '━' : '─').join('')
+  const bar = Array.from({length: cells}, (_, i) => i >= active && i < active + 3 ? '=' : '-').join('')
   const line = `${prefix}[${bar}]${suffix}`.slice(0, available)
   return '\r\x1b[2K' + (color ? `\x1b[38;5;${[35, 42, 48, 79][frame % 4]}m${line}\x1b[0m` : line)
 }

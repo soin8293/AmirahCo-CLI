@@ -99,6 +99,27 @@ export function setIntakeWorkHold(reason?:string,sessionId:string=getSessionId()
 }
 export function intakeWorkHoldReason(sessionId:string=getSessionId()){return hold?.sessionId===sessionId?hold.reason:undefined}
 
+export type SavedIntakeReview = {kind:'project';projectId:string}|{kind:'choose'}
+
+/** Reopen guided setup instead of replaying an old, unactivated project chat. */
+export async function savedIntakeReviewForSession(sessionId:string,provided?:Pick<IntakeStore,'list'>):Promise<SavedIntakeReview|undefined>{
+  let store=provided
+  try{
+    store ||= new IntakeStore(intakeStateRoot())
+    const linked:IntakeSnapshot[]=[]
+    for(let offset=0;;offset+=200){
+      const rows=await store.list(offset)
+      if(rows.some(row=>row.unavailable))return {kind:'choose'}
+      linked.push(...rows.filter(row=>row.sessionIds?.includes(sessionId)))
+      if(rows.length<200)break
+    }
+    if(!linked.length||linked.every(row=>row.activation&&row.prd?.approved&&!row.prd.stale&&!row.prd.projectionPending&&row.activation.planRevision===row.prd.revision&&row.activation.meaningHash===row.prd.meaningHash))return undefined
+    if(linked.length!==1)return {kind:'choose'}
+    return {kind:'project',projectId:linked[0]!.projectId}
+  }catch{return {kind:'choose'}}
+  finally{if(!provided&&store instanceof IntakeStore)await store.close()}
+}
+
 /** Read existing record provenance; no migration, new store or inferred link. */
 export async function savedIntakeBlockerForSession(sessionId:string,provided?:Pick<IntakeStore,'list'>):Promise<string|undefined>{
   let store=provided
@@ -133,10 +154,11 @@ export class NativeIntakeSession {
   async repair(){const result=await this.store.repair(this.projectId);this.snapshot=result;if(!this.stopped&&!result.projectionPending)setIntakeWorkHold(undefined,this.sessionId);return result}
   newDraft(){this.started=true;this.snapshot=undefined;this.projectId=randomUUID();this.pending=undefined;this.stopped=false;this.explicitStop=false;setIntakeWorkHold(undefined,this.sessionId)}
   async open(id:string){
+    const generation=this.generation
     this.started=true
     this.projectId=id;this.snapshot=undefined;this.pending=undefined
     this.stopped=true;setIntakeWorkHold('Reopen the saved intake and explicitly continue or resume it before sending a project prompt.',this.sessionId)
-    this.snapshot=await this.store.read(id);this.explicitStop=this.snapshot.stopped;return this.snapshot
+    this.snapshot=await this.store.read(id);if(generation===this.generation)this.explicitStop=this.snapshot.stopped;return this.snapshot
   }
   private async perform(request:IntakeMutation|PrdMutation|ActivationMutation){
     const generation=this.generation

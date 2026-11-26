@@ -801,7 +801,7 @@ function renderNodeToOutput(
         const positionallyAtBottom = grew
           ? scrollTopBeforeFollow >= prevMaxScroll
           : scrollTopBeforeFollow >= maxScroll
-        const atBottom = sticky || positionallyAtBottom
+        const atBottom = sticky || (node.attributes['followContent'] !== false && positionallyAtBottom)
         if (atBottom && (node.pendingScrollDelta ?? 0) >= 0) {
           node.scrollTop = maxScroll
           node.pendingScrollDelta = undefined

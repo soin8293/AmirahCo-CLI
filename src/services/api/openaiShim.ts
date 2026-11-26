@@ -1,4 +1,4 @@
-import { isTesterWireRequest, prepareTesterWireRequest } from './hostedTesterWire.js'
+import { isTesterWireRequest, prepareTesterWireRequest, isUnadmittedTesterRateLimit } from './hostedTesterWire.js'
 /**
  * OpenAI-compatible API shim for Claude Code.
  *
@@ -517,13 +517,16 @@ class OpenAIShimMessages {
     // The prepared body builders above are executor inputs, not executor-owned logic.
     // Keep this marker stable so either extraction can merge independently.
     let hostedAttempted = false
-    const fetchRequest = (url: string, init: RequestInit): Promise<Response> => {
+    let hostedRateDenied = false
+    const fetchRequest = async (url: string, init: RequestInit): Promise<Response> => {
       if (hostedAttempted) throw markOpenAIRequestNonReplayable(new Error('Tester request is already attempted. Keep the original action for reconciliation.'))
       if (isTesterWireRequest(init)) {
         hostedAttempted = true
         init = prepareTesterWireRequest(url, init, getSessionId())
       }
-      return fetchWithHeadersDeadline(url, init, { callerSignal: options?.signal, timeoutMs: apiTimeoutMs, maxAttempts: hostedAttempted ? 1 : undefined })
+      const response = await fetchWithHeadersDeadline(url, init, { callerSignal: options?.signal, timeoutMs: apiTimeoutMs, maxAttempts: hostedAttempted ? 1 : undefined })
+      if (hostedAttempted) hostedRateDenied = await isUnadmittedTesterRateLimit(response)
+      return response
     }
     try {
     return await executeOpenAIRequest({
@@ -537,7 +540,7 @@ class OpenAIShimMessages {
       filterAnthropicHeaders, isGeminiMode, resolveRouteCredentialValue, isXaiBaseUrl, isLongcatBaseUrl, parseCredentialList, resolveXaiAccessToken, hasInvalidCredentialPlaceholder, buildOpenAICompatibilityErrorMessage, isAzureStyleBaseUrl, resolveGeminiCredential, COPILOT_HEADERS, getSessionId, getLocalProviderRetryBaseUrls, buildOllamaChatUrl, logForDebugging, redactUrlForDiagnostics, redactSecretValueForDisplay, headersWithRequestUrl, classifyOpenAINetworkFailure, classifyOpenAIHttpFailure, markOpenAIRequestNonReplayable, fetchRequest, isResponseHeadersTimeout: error => error instanceof ResponseHeadersTimeoutError, requestBodyContainsImages, formatRetryAfterHint, redactUrlsInMessage, sleepMs, shouldAttemptLocalToollessRetry, refreshCopilotTokenOn401, isCopilotTokenExpiredError, convertOllamaStreamingResponse, convertOllamaNonStreamingResponse, logApiCallStart, logApiCallEnd, stableStringifyJson, APIError, GITHUB_429_MAX_RETRIES, GITHUB_429_BASE_DELAY_SEC, GITHUB_429_MAX_DELAY_SEC, request, params, options, requestProcessEnv, fastPath, shimConfig, runtimeShimContext, body, effectiveTransport, useNativeOllamaChat, buildResponsesBody, serializeBody, isLocal, isGithub, isGithubCopilot, isGithubModels, omitTools,
     })
     } catch (error) {
-      if (hostedAttempted && error && typeof error === 'object') throw markOpenAIRequestNonReplayable(error)
+      if (hostedAttempted && !hostedRateDenied && error && typeof error === 'object') throw markOpenAIRequestNonReplayable(error)
       throw error
     }
   }

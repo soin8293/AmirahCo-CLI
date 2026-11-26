@@ -27,6 +27,7 @@ test('bar moves without inventing percentages and stays on one line in narrow te
     const frame = formatStartupLoadingFrame(4, 12, width)
     const visible = frame.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\r/g, '')
     assert.ok(visible.length < width)
+    assert.match(visible, /^[\x20-\x7e]*$/)
     assert.ok(!frame.includes('%'))
     assert.ok(!frame.includes('\n'))
     assert.ok(!frame.includes('\x1b[?25l')) // no cursor state to strand on interruption

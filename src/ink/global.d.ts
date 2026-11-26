@@ -21,6 +21,7 @@ type InkBoxElementProps = {
   onMouseEnter?: () => void
   onMouseLeave?: () => void
   stickyScroll?: boolean
+  followContent?: boolean
 }
 
 type InkTextElementProps = {

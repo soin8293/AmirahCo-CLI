@@ -31,7 +31,7 @@ async function open(connect:typeof connectTesterAccess,account:typeof connectReg
     const screen=(instances.get(output) as unknown as {frontFrame:{screen:Screen}})?.frontFrame.screen
     return screen?Array.from({length:screen.height},(_,y)=>Array.from({length:screen.width},(_,x)=>cellAt(screen,x,y)?.char??' ').join('')).join('\n'):''
   }
-  await wait(()=>frame().includes('Enter tester access key'))
+  await wait(()=>frame().includes('Paste API key'))
   return {input,frame,state:()=>({back,other,connected}),close:()=>{root.unmount();input.end();output.end();globals.MACRO=previous}}
 }
 const key='sk-tp-'+'a'.repeat(48)

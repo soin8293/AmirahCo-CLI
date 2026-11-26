@@ -67,6 +67,8 @@ export type ScrollBoxProps = Except<Styles, 'textWrap' | 'overflow' | 'overflowX
    * grows. Unset manually via scrollTo/scrollBy to break the stickiness.
    */
   stickyScroll?: boolean;
+  /** Follow a growing document when already at its old end. Disable for static review panes. */
+  followContent?: boolean;
 };
 
 /**
@@ -83,6 +85,7 @@ function ScrollBox({
   children,
   ref,
   stickyScroll,
+  followContent = true,
   ...style
 }: PropsWithChildren<ScrollBoxProps>): React.ReactNode {
   const domRef = useRef<DOMElement>(null);
@@ -214,7 +217,7 @@ function ScrollBox({
   // stickyScroll is passed as a DOM attribute (via ink-box directly) so it's
   // available on the first render — ref callbacks fire after the initial
   // commit, which is too late for the first frame.
-  return <ink-box ref={el => {
+  return <ink-box followContent={followContent} ref={el => {
     domRef.current = el;
     if (el) el.scrollTop ??= 0;
   }} style={{

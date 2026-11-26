@@ -7,9 +7,9 @@ import {
   updateProviderProfile,
   type ProviderProfileInput,
 } from '../utils/providerProfiles.js'
-import { HOSTED_TESTER_BASE_URL, HOSTED_TESTER_MODEL } from '../constants/hostedTesterEndpoint.js'
+import { HOSTED_TESTER_BASE_URL, HOSTED_TESTER_MODEL, HOSTED_TESTER_PROFILE } from '../constants/hostedTesterEndpoint.js'
 
-export const HOSTED_TESTER_PROFILE = 'AmirahCo tester access'
+export { HOSTED_TESTER_PROFILE } from '../constants/hostedTesterEndpoint.js'
 const keySchema = z.string().regex(/^sk-tp-[a-f0-9]{48}$/)
 const catalogueSchema = z.object({ data: z.array(z.object({ id: z.string() })) })
 

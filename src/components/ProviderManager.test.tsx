@@ -136,6 +136,7 @@ const PRESET_ORDER = [
   'Anthropic',
   'Alibaba Coding Plan (China)',
   'Alibaba Coding Plan',
+  'APISmart',
   'Atlas Cloud',
   'Azure OpenAI',
   'Bankr',
@@ -6029,5 +6030,64 @@ test('ProviderManager deleting the GitHub provider reverts the hydrated credenti
         process.env[key] = value
       }
     }
+  }
+})
+test('ProviderManager recognizes tester keys in generic provider setup', async () => {
+  const addProviderProfile = mock((payload: any) => ({
+    id: 'openai_profile',
+    ...payload,
+  }))
+
+  mockProviderManagerDependencies(() => undefined, async () => undefined, {
+    addProviderProfile,
+  })
+
+  const nonce = `${Date.now()}-${Math.random()}`
+  const { ProviderManager } = await import(`./ProviderManager.js?ts=${nonce}`)
+  const mounted = await mountProviderManager(ProviderManager)
+
+  try {
+    await waitForFrameOutput(mounted.getOutput, frame =>
+      frame.includes('Provider manager'),
+    )
+
+    mounted.stdin.write('\r')
+    await waitForFrameOutput(mounted.getOutput, frame =>
+      frame.includes('Choose provider preset'),
+    )
+
+    await navigateToPreset(mounted.stdin, 'OpenAI')
+    mounted.stdin.write('\r')
+    await waitForFrameOutput(mounted.getOutput, frame =>
+      frame.includes('Step 1 of 2: Default model'),
+    )
+
+    mounted.stdin.write('\u0015')
+    await Bun.sleep(25)
+    mounted.stdin.write('gpt-5.5')
+    await waitForFrameOutput(mounted.getOutput, frame =>
+      frame.includes('gpt-5.5'),
+    )
+    mounted.stdin.write('\r')
+    await waitForFrameOutput(mounted.getOutput, frame =>
+      frame.includes('Step 2 of 2: API key'),
+    )
+
+    mounted.stdin.write('sk-tp-' + 'a'.repeat(48))
+    await Bun.sleep(25)
+    mounted.stdin.write('\r')
+
+    await waitForCondition(() => addProviderProfile.mock.calls.length > 0)
+    expect(addProviderProfile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: 'openai',
+        model: 'auto:amirahco-partners',
+        baseUrl: 'https://amirahco-cli-testers.amirahcolorado.workers.dev/v1',
+        apiFormat: 'chat_completions',
+      }),
+      expect.objectContaining({ makeActive: true }),
+    )
+  } finally {
+    await mounted.dispose()
   }
 })

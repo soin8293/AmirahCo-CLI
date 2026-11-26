@@ -1,11 +1,14 @@
+import type {Message} from '../types/message.js'
+import chalk from 'chalk'
+import {projectContext} from '../commands/start/projectContext.js'
 import {PassThrough} from 'node:stream'
 import {stripVTControlCharacters} from 'node:util'
 import React,{useLayoutEffect} from 'react'
 import {afterAll,beforeAll,expect,mock,test} from 'bun:test'
-import {createRoot,Box} from '../ink.js'
+import {createRoot,Box,color} from '../ink.js'
 import {AlternateScreen} from '../ink/components/AlternateScreen.js'
 import instances from '../ink/instances.js'
-import {cellAt,type Screen} from '../ink/screen.js'
+import {cellAt,type Screen,type StylePool} from '../ink/screen.js'
 import {AppStateProvider,useAppStateStore,useSetAppState} from '../state/AppState.js'
 import {KeybindingSetup} from '../keybindings/KeybindingProviderSetup.js'
 import {useRegisterKeybindingContext} from '../keybindings/KeybindingContext.js'
@@ -21,20 +24,29 @@ import {call} from '../commands/start/start.js'
 import {IntakeStore,NativeIntakeSession,intakeWorkHoldReason,setIntakeWorkHold,type IntakeSnapshot,type IntakeMutation} from '../services/projectRecords/intakeStore.js'
 import {acquireSharedMutationLock,releaseSharedMutationLock} from '../test/sharedMutationLock.js'
 const configModule=await import('../utils/config.js')
+const originalColorLevel=chalk.level
 let config={...configModule.getGlobalConfig(),amirahcoWelcomeSeen:false}
 beforeAll(async()=>{
   await acquireSharedMutationLock('NativeStartup.test.tsx')
+  chalk.level=3
   mock.module('../utils/config.js',()=>({...configModule,getGlobalConfig:()=>config,saveGlobalConfig:(update:any)=>{config=update(config)}}))
 })
-afterAll(()=>{mock.restore();releaseSharedMutationLock()})
+afterAll(()=>{chalk.level=originalColorLevel;mock.restore();releaseSharedMutationLock()})
 async function wait(check:()=>boolean){const start=Date.now();while(Date.now()-start<3000){if(check())return;await Bun.sleep(15)}throw new Error('Expected native UI state was not reached')}
+async function chooseOption(ui:{frame:()=>string;input:PassThrough},label:string){
+  for(let count=0;count<12;count++){
+    if(ui.frame().split('\n').some(line=>/[›❯>]\s/.test(line)&&line.includes(label))){ui.input.write('\r');return}
+    ui.input.write('\x1b[B');await Bun.sleep(30)
+  }
+  throw new Error(`Option was not reachable: ${label}\n${ui.frame()}`)
+}
 // UI-only fixture. Actual SQLite/worker interruption tests run separately under Node.
 function uiStore(){
   const saved=new Map<string,IntakeSnapshot>()
-  return {save:async(input:IntakeMutation)=>{const previous=saved.get(input.projectId);const value:IntakeSnapshot={projectId:input.projectId,sequence:(previous?.sequence||0)+1,answers:{...previous?.answers,...input.answers},clarification:input.clarification??previous?.clarification,step:input.step,phase:input.phase,stopped:input.type==='stop'||(Boolean(previous?.stopped)&&input.type!=='resume'),projectionPending:false};saved.set(input.projectId,value);return value},read:async(id:string)=>{const value=saved.get(id);if(!value)throw new Error('No saved fixture');return value},repair:async(id:string)=>saved.get(id)!,list:async()=>[...saved.values()],recover:async()=>{},close:async()=>{}} as unknown as IntakeStore
+  return {save:async(input:IntakeMutation)=>{const previous=saved.get(input.projectId);const value:IntakeSnapshot={projectId:input.projectId,sequence:(previous?.sequence||0)+1,answers:{...previous?.answers,...input.answers},clarification:input.clarification??previous?.clarification,step:input.step,phase:input.phase,stopped:input.type==='stop'||(Boolean(previous?.stopped)&&input.type!=='resume'),projectionPending:false,sessionIds:[...new Set([...(previous?.sessionIds||[]),input.sessionId])]};saved.set(input.projectId,value);return value},read:async(id:string)=>{const value=saved.get(id);if(!value)throw new Error('No saved fixture');return value},repair:async(id:string)=>saved.get(id)!,list:async()=>[...saved.values()],recover:async()=>{},close:async()=>{}} as unknown as IntakeStore
 }
-async function open(seen=false,agent=false,viewed=false,columns=100,rows=40,reducedMotion=false,storage=uiStore(),requester:any=async()=>{throw new Error('Unexpected model request in a manual UI fixture')},prdRequester:any=async()=>{throw new Error('Unexpected PRD request in a manual UI fixture')}){
-  config={...config,amirahcoWelcomeSeen:seen}
+async function open(seen=false,agent=false,viewed=false,columns=100,rows=40,reducedMotion=false,storage=uiStore(),requester:any=async()=>{throw new Error('Unexpected model request in a manual UI fixture')},prdRequester:any=async()=>{throw new Error('Unexpected PRD request in a manual UI fixture')},messages:Message[]=[],commandArgs=''){
+  config={...config,theme:'dark',amirahcoWelcomeSeen:seen}
   const globals=globalThis as Record<string,unknown>,previousMacro=globals.MACRO,previousFullscreen=process.env.CLAUDE_CODE_NO_FLICKER
   globals.MACRO={VERSION:'test'};process.env.CLAUDE_CODE_NO_FLICKER='1'
   const output=new PassThrough() as any;output.columns=columns;output.rows=rows;output.on('data',()=>{})
@@ -46,15 +58,71 @@ async function open(seen=false,agent=false,viewed=false,columns=100,rows=40,redu
   const scroll=React.createRef<ScrollBoxHandle>()
   function Seed(){store=useAppStateStore();const set=useSetAppState();useLayoutEffect(()=>{scroll.current?.scrollTo(0);set(previous=>({...previous,settings:{...previous.settings,prefersReducedMotion:reducedMotion},...(agent||viewed?{viewingAgentTaskId:viewed?'fixture':undefined,viewSelectionMode:viewed?'viewing-agent':'none',tasks:{...previous.tasks,fixture:{id:'fixture',type:'local_agent',agentId:'fixture',description:'Fixture agent',status:'completed',retain:viewed,diskLoaded:true,messages:[]}}}:{})} as any))},[]);return null}
   const session=new NativeIntakeSession(storage,'native-ui-fixture')
-  const node=await call((result,options)=>{deliveries++;done=true;nextInput=options?.nextInput??'';completion={result,options}},undefined,undefined,session,requester,prdRequester)
+  const node=await call((result,options)=>{deliveries++;done=true;nextInput=options?.nextInput??'';completion={result,options}},{messages},commandArgs,session,requester,prdRequester)
   const root=await createRoot({stdout:output,stdin:input,exitOnCtrlC:false,patchConsole:false})
   // Native AlternateScreen addresses process.stdout; this fixture has its own stream.
   instances.get(output)?.setAltScreenActive(true,true)
   const render=(activity:GlobeActivity='idle')=>root.render(<AppStateProvider><KeybindingSetup><AlternateScreen mouseTracking={true}><NativeChatBindings/><Box height={rows} flexDirection="column"><Seed/>{agent?<AgentSessionTabs/>:<><ScrollKeybindingHandler scrollRef={scroll} isActive={true}/><FullscreenLayout bottomMaxHeight="75%" scrollRef={scroll} scrollable={<GlobeActivityContext value={activity}><StartupBanner/></GlobeActivityContext>} bottom={node} hideSticky={true}/></>}</Box></AlternateScreen></KeybindingSetup></AppStateProvider>)
   render()
   const frame=()=>{const screen=(instances.get(output) as unknown as {frontFrame:{screen:Screen}})?.frontFrame.screen;if(!screen)return '';return Array.from({length:screen.height},(_,y)=>Array.from({length:screen.width},(_,x)=>cellAt(screen,x,y)?.char??' ').join('')).join('\n')}
-  return{input,frame,session,storage,historySearches:()=>historySearches,externalEditors:()=>externalEditors,activity:render,scroll:()=>scroll.current,done:()=>done,deliveries:()=>deliveries,next:()=>nextInput,completion:()=>completion,state:()=>store.getState(),close:()=>{root.unmount();input.end();output.end();globals.MACRO=previousMacro;if(previousFullscreen===undefined)delete process.env.CLAUDE_CODE_NO_FLICKER;else process.env.CLAUDE_CODE_NO_FLICKER=previousFullscreen}}
+  const stylesFor=(text:string,optionOnly=false)=>{
+    const instance=instances.get(output) as unknown as {frontFrame:{screen:Screen};stylePool:StylePool}
+    const lines=frame().split('\n'),y=lines.findIndex(line=>line.includes(text)&&(!optionOnly||/[›❯>]\s/.test(line))),x=y<0?-1:lines[y]!.indexOf(text)
+    const cell=x<0?undefined:cellAt(instance.frontFrame.screen,x,y)
+    return cell?instance.stylePool.get(cell.styleId).map(style=>style.code).join(''):''
+  }
+  return{input,frame,stylesFor,session,storage,historySearches:()=>historySearches,externalEditors:()=>externalEditors,activity:render,scroll:()=>scroll.current,done:()=>done,deliveries:()=>deliveries,next:()=>nextInput,completion:()=>completion,state:()=>store.getState(),close:()=>{root.unmount();input.end();output.end();globals.MACRO=previousMacro;if(previousFullscreen===undefined)delete process.env.CLAUDE_CODE_NO_FLICKER;else process.env.CLAUDE_CODE_NO_FLICKER=previousFullscreen}}
 }
+test('a resumed unactivated project opens native context review without asking the model to continue',async()=>{
+ const storage=uiStore(),id='11111111-1111-4111-8111-111111111111'
+ await storage.save({projectId:id,operationId:'22222222-2222-4222-8222-222222222222',sessionId:'old-session',type:'save',expectedSequence:0,answers:{idea:'Bakery website',needs:'Mock ordering only',success:'Works on mobile',helpers:'3',notes:'Keep the supplied answers'},step:6,phase:'context_ready',create:true})
+ let requests=0
+ const unavailable=async()=>{requests++;throw Error('No model request is authorized by reopen')}
+ const ui=await open(true,false,false,100,40,false,storage,unavailable,unavailable,[],`--project ${id}`)
+ try{
+  await wait(()=>ui.frame().includes('Confirm context and draft PRD'))
+  const saved=await storage.read(id)
+  expect(saved.answers.notes).toBe('Keep the supplied answers')
+  expect(saved.answers.helpers).toBe('3')
+  expect(saved.prd).toBeUndefined();expect(saved.activation).toBeUndefined()
+  expect(requests).toBe(0);expect(ui.deliveries()).toBe(0)
+  expect(Object.keys(ui.state().tasks)).toHaveLength(0)
+ }finally{ui.close()}
+})
+
+test('automatic project routing preserves Stop until an explicit native Resume',async()=>{
+ const storage=uiStore(),id='11111111-1111-4111-8111-111111111111'
+ await storage.save({projectId:id,operationId:'22222222-2222-4222-8222-222222222222',sessionId:'old-session',type:'stop',expectedSequence:0,answers:{idea:'Bakery website'},step:6,phase:'context_ready',create:true})
+ const before=await storage.read(id)
+ const ui=await open(true,false,false,100,40,false,storage,undefined,undefined,[],`--project ${id}`)
+ try{
+  await wait(()=>ui.frame().includes('Resume saved intake'))
+  expect((await storage.read(id)).stopped).toBe(true)
+  expect((await storage.read(id)).sequence).toBe(before.sequence)
+  expect(ui.session.isStopped).toBe(true);expect(ui.deliveries()).toBe(0)
+ }finally{ui.close()}
+})
+
+test('Stop arriving during automatic reopen never becomes an implicit Resume',async()=>{
+ const storage=uiStore(),id='11111111-1111-4111-8111-111111111111'
+ await storage.save({projectId:id,operationId:'22222222-2222-4222-8222-222222222222',sessionId:'old-session',type:'save',expectedSequence:0,answers:{idea:'Bakery website'},step:6,phase:'context_ready',create:true})
+ let releaseRead:()=>void=()=>{}
+ const pending=new Promise<void>(resolve=>{releaseRead=resolve})
+ const read=storage.read.bind(storage),save=storage.save.bind(storage),operations:string[]=[]
+ storage.read=async projectId=>{await pending;return read(projectId)}
+ storage.save=async input=>{operations.push(input.type);return save(input)}
+ const ui=await open(true,false,false,100,40,false,storage,undefined,undefined,[],`--project ${id}`)
+ try{
+  await wait(()=>ui.session.started)
+  ui.input.write('\x11');await wait(()=>ui.frame().includes('Stop received'))
+  releaseRead()
+  await wait(()=>ui.frame().includes('Resume saved intake'))
+  expect(ui.session.isStopped).toBe(true)
+  expect(operations).not.toContain('confirm');expect(operations).not.toContain('resume')
+  expect(ui.deliveries()).toBe(0)
+ }finally{releaseRead();ui.close()}
+})
+
 test('startup opens the session-first home without click-through or template screens',async()=>{
   const ui=await open()
   const focused=(label:string)=>ui.frame().split('\n').some(line=>line.includes(label)&&/[>❯]/.test(line.slice(0,line.indexOf(label))))
@@ -76,8 +144,8 @@ test('fresh fields, editable details and confirmed context starts the next lead 
     for(let index=0;index<6;index++){ui.input.write('\x1b[B');await Bun.sleep(20)}
     await enter('How many agents would you like?')
     ui.input.write('\x1b[B');await Bun.sleep(30);await enter('Review your project context')
-    expect(ui.frame()).toContain('Continue context with AI');expect(Object.keys(ui.state().tasks)).toHaveLength(1)
-    ui.input.write('\r');await wait(ui.done)
+    expect(ui.frame()).toContain('Confirm context and draft PRD');expect(Object.keys(ui.state().tasks)).toHaveLength(1)
+    await discussContext(ui);await wait(ui.done)
     expect(ui.state().viewingAgentTaskId).toBeUndefined()
     expect(ui.completion().options.shouldQuery).toBe(true)
     const brief=ui.completion().options.metaMessages[0]
@@ -142,7 +210,7 @@ test('80x24 asks agent count at the end, explains its suggestion and accepts a c
     for(let index=0;index<3;index++){ui.input.write('\x1b[B');await Bun.sleep(20)}
     await enter('How many agents?');ui.input.write('7');await Bun.sleep(25);await enter('Review your project context')
     expect(ui.frame()).toContain('Back to home')
-    ui.input.write('\r');await wait(ui.done)
+    await discussContext(ui);await wait(ui.done)
     expect(ui.completion().options.metaMessages[0]).toContain('"requestedAgents": 7')
     expect(Object.keys(ui.state().tasks)).toHaveLength(0)
   }finally{ui.close()}
@@ -173,7 +241,7 @@ test('Add API key opens native provider setup without creating intake or queryin
   try{
     await wait(()=>ui.frame().includes('Add API key'))
     for(let index=0;index<5;index++){ui.input.write('\x1b[B');await Bun.sleep(30)}
-    ui.input.write('\r');await wait(()=>ui.frame().includes('Enter tester access key'))
+    ui.input.write('\r');await wait(()=>ui.frame().includes('Paste API key'))
     ui.input.write('\x1b[B\x1b[B');await Bun.sleep(30);ui.input.write('\r');await wait(()=>ui.done())
     expect(ui.next()).toBe('/provider')
     expect(ui.completion().options).toMatchObject({submitNextInput:true,shouldQuery:false})
@@ -242,7 +310,7 @@ async function reachPersonalization(ui:Awaited<ReturnType<typeof open>>){
 async function reachReviewWithoutAI(ui:Awaited<ReturnType<typeof open>>){
   await reachPersonalization(ui)
   ui.input.write('\x1b[B');await Bun.sleep(25);ui.input.write('\r');await wait(()=>ui.frame().includes('How many agents would you like?'))
-  ui.input.write('\r');await wait(()=>ui.frame().includes('Continue context with AI'))
+  ui.input.write('\r');await wait(()=>ui.frame().includes('Confirm context and draft PRD'))
 }
 test('save context only remains an explicit local choice at review',async()=>{
   const ui=await open(false,false,false,100,40,true)
@@ -258,7 +326,7 @@ test('final save must succeed before the automatic context handoff and retry del
   storage.save=async input=>{if(input.phase==='context_ready'){operations.push(input.operationId);if(operations.length===1)throw new Error('Fixture final save unavailable')}return save(input)}
   const ui=await open(false,false,false,100,40,true,storage)
   try{
-    await reachReviewWithoutAI(ui);ui.input.write('\r');await wait(()=>ui.frame().includes('Fixture final save unavailable'))
+    await reachReviewWithoutAI(ui);await discussContext(ui);await wait(()=>ui.frame().includes('Fixture final save unavailable'))
     expect(ui.done()).toBe(false);expect(ui.deliveries()).toBe(0)
     ui.input.write('\x12');await wait(ui.done);ui.input.write('\r\r');await Bun.sleep(30)
     expect(ui.deliveries()).toBe(1);expect(ui.completion().options.shouldQuery).toBe(true)
@@ -271,7 +339,7 @@ test('Stop during the final save prevents the automatic context request',async()
   storage.save=async input=>{if(input.type==='save'&&input.phase==='context_ready')await blocked;return save(input)}
   const ui=await open(false,false,false,100,40,true,storage)
   try{
-    await reachReviewWithoutAI(ui);ui.input.write('\r');await wait(()=>ui.frame().includes('Saving locally'))
+    await reachReviewWithoutAI(ui);await discussContext(ui);await wait(()=>ui.frame().includes('Saving locally'))
     ui.input.write('\x11');await wait(()=>ui.session.isStopped);release();await wait(()=>ui.frame().includes('Saved intake is stopped'))
     expect(ui.deliveries()).toBe(0);expect(ui.done()).toBe(false);expect(ui.session.snapshot?.stopped).toBe(true)
   }finally{release();ui.close()}
@@ -285,7 +353,7 @@ test('personalized questions advance in the native wizard without a start messag
       ui.input.write(answer!);await Bun.sleep(30);ui.input.write('\r');await wait(()=>ui.frame().includes(next!))
     }
     const saved=JSON.parse(ui.session.snapshot!.clarification!);expect(saved.responses['content-owner']).toBe('The bakery manager');expect(saved.responses['visitor-journey']).toBe('Call the shop');expect(saved.status).toBe('done')
-    ui.input.write('\r');await wait(()=>ui.frame().includes('Continue context with AI'));ui.input.write('\r');await wait(ui.done)
+    ui.input.write('\r');await wait(()=>ui.frame().includes('Confirm context and draft PRD'));await discussContext(ui);await wait(ui.done)
     expect(ui.completion().options.metaMessages[0]).toContain('The bakery manager');expect(ui.completion().options.metaMessages[0]).toContain('Call the shop');expect(ui.completion().options.shouldQuery).toBe(true);expect(Object.keys(ui.state().tasks)).toHaveLength(0);expect(requests).toBe(1)
   }finally{ui.close()}
 })
@@ -297,7 +365,7 @@ test('Stop aborts personalization immediately and late output cannot advance or 
     await reachPersonalization(ui);ui.input.write('\r');await wait(()=>calls===1);ui.input.write('\x11');await wait(()=>ui.frame().includes('Saved intake is stopped'));expect(signal?.aborted).toBe(true)
     resolve({questions:bakeryQuestions});await Bun.sleep(50);expect(ui.frame()).toContain('Saved intake is stopped');expect(JSON.parse(ui.session.snapshot!.clarification!).status).toBe('requested')
     ui.close();ui=await open(true,false,false,100,40,true,storage,requester);await wait(()=>ui.frame().includes('New project'));ui.input.write('\x1b[B');await Bun.sleep(30);ui.input.write('\r');await wait(()=>ui.frame().includes('Open a saved intake'));ui.input.write('\r');await wait(()=>ui.frame().includes('Resume saved intake'));ui.input.write('\r');await wait(()=>ui.frame().includes('previous question request is unresolved'));expect(calls).toBe(1)
-    ui.input.write('\x1b[B');await Bun.sleep(30);ui.input.write('\r');await wait(()=>ui.frame().includes('How many agents would you like?'));expect(calls).toBe(1)
+    await chooseOption(ui,'Continue without AI');await wait(()=>ui.frame().includes('How many agents would you like?'));expect(calls).toBe(1)
   }finally{resolve({questions:[]});ui.close()}
 })
 test('provider failure keeps native answers and offers a manual continuation instead of looping',async()=>{
@@ -342,7 +410,7 @@ test('New chat creates a native session without inheriting the current project h
 })
 
 const uiPrd=()=>({title:'Bakery plan',summary:'A private menu for phone users',requirements:[{key:'R1',outcome:'Show a readable menu',scope:'required',priority:'high',exclusions:['No payments'],openQuestions:[],sourceFields:['needs'],criteria:[{key:'C1',description:'Owner reads the menu on a phone',method:'owner_review',blocking:true}]}],assumptions:[],openQuestions:[]})
-async function savedPrdUI(requester:any,recoveredChange?:string){
+async function savedPrdUI(requester:any,recoveredChange?:string,confirmDefault=false,configure?:(store:IntakeStore)=>void,messages:Message[]=[],columns=100,rows=40){
   const storage=uiStore(),id='11111111-1111-4111-8111-111111111111'
   await storage.save({projectId:id,operationId:'22222222-2222-4222-8222-222222222222',sessionId:'ui-only-source',type:'save',expectedSequence:0,answers:{idea:'Bakery plan',needs:'No payments',success:'Readable on a phone',helpers:'1'},step:6,phase:'context_ready',create:true})
   const originalSave=storage.save.bind(storage)
@@ -361,15 +429,45 @@ async function savedPrdUI(requester:any,recoveredChange?:string){
     return value
   }
   if(recoveredChange!==undefined)(await storage.read(id)).prdRequest={requestId:'33333333-3333-4333-8333-333333333333',status:'requested',sourceDigest:'fixture',changeRequest:recoveredChange}
-  const ui=await open(false,false,false,100,40,false,storage,undefined,requester)
+  configure?.(storage)
+  const ui=await open(false,false,false,columns,rows,false,storage,undefined,requester,messages)
   await wait(()=>ui.frame().includes('New project'));ui.input.write('\x1b[B');await Bun.sleep(30);ui.input.write('\r')
   await wait(()=>ui.frame().includes('Open a saved intake'));ui.input.write('\r')
   await wait(()=>ui.frame().includes('Continue saved intake'));ui.input.write('\r')
   await wait(()=>ui.frame().includes('Review your project context'))
-  for(let i=0;i<4;i++){ui.input.write('\x1b[B');await Bun.sleep(30)}
+  if(!confirmDefault)for(let i=0;i<4;i++){ui.input.write('\x1b[B');await Bun.sleep(30)}
   ui.input.write('\r')
   return {ui,storage,id}
 }
+
+for(const [columns,rows] of [[100,30],[80,24],[140,40]])test(`PRD questions focus an available action and remain readable at ${columns}x${rows}`,async()=>{
+  let calls=0
+  const {ui,storage,id}=await savedPrdUI(async()=>{
+    calls++;return {...uiPrd(),openQuestions:['What bakery name should the page show?','Should the mock form show a success message?']}
+  },undefined,false,undefined,[],columns,rows)
+  try{
+    await wait(()=>ui.frame().includes('Review PRD · revision 1'))
+    expect(ui.frame()).toContain('What bakery name should the page show?')
+    expect(ui.frame()).toContain('Should the mock form show a success message?')
+    expect(ui.frame()).toMatch(/[›❯>]\s+Request changes/)
+    const successColor=color('success','dark')('X').split('X')[0]!
+    expect(successColor.length).toBeGreaterThan(0)
+    expect(ui.stylesFor('Review PRD')).toContain(successColor)
+    expect(ui.stylesFor('Request changes',true)).toContain(successColor)
+    ui.input.write('\x1b[6~');await Bun.sleep(35)
+    expect(ui.frame()).not.toContain('Questions to answer before approval')
+    ui.input.write('\x1b[5~');await Bun.sleep(35)
+    expect(ui.frame()).toContain('Questions to answer before approval')
+    ui.input.write('\r');await wait(()=>ui.frame().includes('What should change?'))
+    expect(calls).toBe(1)
+    expect((await storage.read(id)).prd?.approved).toBe(false)
+    expect((await storage.read(id)).activation).toBeUndefined()
+    expect(ui.deliveries()).toBe(0)
+    ui.input.write('\x1b');await wait(()=>ui.frame().includes('PRD actions'))
+    ui.input.write('\x1b[A');await Bun.sleep(35)
+    expect(ui.frame()).toMatch(/[›❯>]\s+Back to saved context/)
+  }finally{ui.close()}
+})
 test('saved intake creates a PRD in native review; approval and revision never start work',async()=>{
   let calls=0
   const {ui,storage,id}=await savedPrdUI(async(_snapshot:any,change:string)=>{calls++;const draft=uiPrd();if(change)draft.summary='Menu and hours after owner change';return draft})
@@ -377,20 +475,23 @@ test('saved intake creates a PRD in native review; approval and revision never s
     await wait(()=>ui.frame().includes('Review PRD · revision 1'))
     expect(ui.frame()).toContain('Approve this PRD');expect(ui.done()).toBe(false);expect(calls).toBe(1)
     // Build precedes approval and is disabled until this revision is approved.
-    ui.input.write('\x1b[B');await Bun.sleep(30);ui.input.write('\r');await wait(()=>ui.frame().includes('PRD approved — ready to Build'))
+    await chooseOption(ui,'Approve this PRD');await wait(()=>ui.frame().includes('PRD approved — ready to Build'))
     expect((await storage.read(id)).prd?.approved).toBe(true)
     expect(ui.done()).toBe(false);expect(ui.next()).toBe('');expect(Object.keys(ui.state().tasks)).toHaveLength(0)
-    ui.input.write('\x1b[B');await Bun.sleep(30);ui.input.write('\r')
+    await chooseOption(ui,'Request changes')
     await wait(()=>ui.frame().includes('What should change?'));ui.input.write('Also show hours');ui.input.write('\r')
     await wait(()=>ui.frame().includes('Review PRD · revision 2'))
     expect(calls).toBe(2);expect((await storage.read(id)).prd?.approved).toBe(false)
   }finally{ui.close()}
 })
 test('Stop aborts pending PRD generation and discards late output',async()=>{
-  let finish!:(value:any)=>void,signal:AbortSignal|undefined
-  const {ui,storage,id}=await savedPrdUI(async(_snapshot:any,_change:string,active:AbortSignal)=>{signal=active;return new Promise(resolve=>{finish=resolve})})
+  let calls=0,finish!:(value:any)=>void,signal:AbortSignal|undefined
+  const {ui,storage,id}=await savedPrdUI(async(_snapshot:any,_change:string,active:AbortSignal)=>{calls++;signal=active;return new Promise(resolve=>{finish=resolve})})
   try{
-    await wait(()=>Boolean(signal));ui.input.write('\x11')
+    await wait(()=>Boolean(signal))
+    expect(ui.frame()).not.toMatch(/[›❯>]\s+(?:Build this project|Approve this PRD|Request changes|Create PRD for review|Generate a new draft)/)
+    ui.input.write('\r\x1b[B\r');await Bun.sleep(35);expect(calls).toBe(1)
+    ui.input.write('\x11')
     await wait(()=>ui.frame().includes('Saved intake is stopped'))
     expect(signal!.aborted).toBe(true);finish(uiPrd());await Bun.sleep(70)
     expect((await storage.read(id)).prd).toBeUndefined();expect((await storage.read(id)).stopped).toBe(true)
@@ -403,9 +504,51 @@ test('reopened unfinished PRD request requires explicit generation and preserves
   const {ui,storage,id}=await savedPrdUI(async(_snapshot:any,change:string)=>{changes.push(change);return uiPrd()},'Also show hours')
   try{
     await wait(()=>ui.frame().includes('A draft request is unfinished'));expect(changes).toEqual([])
-    for(let index=0;index<3;index++){ui.input.write('\x1b[B');await Bun.sleep(30)}
-    ui.input.write('\r')
+    await chooseOption(ui,'Generate a new draft')
     await wait(()=>ui.frame().includes('Review PRD · revision 1'))
     expect(changes).toEqual(['Also show hours']);expect((await storage.read(id)).prdRequest?.changeRequest).toBe('Also show hours');expect(ui.done()).toBe(false)
   }finally{ui.close()}
+})
+
+async function discussContext(ui:Awaited<ReturnType<typeof open>>){for(let i=0;i<5;i++){ui.input.write('\x1b[B');await Bun.sleep(20)}ui.input.write('\r')}
+
+test('confirming saved context automatically drafts once and opens review without a chat go',async()=>{
+ let calls=0,seen:any
+ const {ui,storage,id}=await savedPrdUI(async(snapshot:any)=>{calls++;seen=snapshot;return uiPrd()},undefined,true)
+ try{
+  await wait(()=>ui.frame().includes('Review PRD · revision 1'))
+  expect(calls).toBe(1);expect(seen.answers.needs).toBe('No payments')
+  expect((await storage.read(id)).phase).toBe('context_ready')
+  expect((await storage.read(id)).prd?.approved).toBe(false)
+  expect(ui.done()).toBe(false);expect(ui.deliveries()).toBe(0);expect(Object.keys(ui.state().tasks)).toHaveLength(0)
+ }finally{ui.close()}
+})
+
+test('failed context confirmation save drafts only after exact save retry',async()=>{
+ let calls=0;const operations:string[]=[]
+ const {ui,id,storage}=await savedPrdUI(async()=>{calls++;return uiPrd()},undefined,true,store=>{
+  const save=store.save.bind(store)
+  store.save=async input=>{if(input.type==='save'&&input.phase==='context_ready'){operations.push(input.operationId);if(operations.length===1)throw Error('Confirmation save unavailable')}return save(input)}
+ })
+ try{
+  await wait(()=>ui.frame().includes('Confirmation save unavailable'));expect(calls).toBe(0)
+  ui.input.write('\x12');await wait(()=>ui.frame().includes('Review PRD · revision 1'))
+  expect(calls).toBe(1);expect(operations).toHaveLength(2);expect(operations[0]).toBe(operations[1]);expect((await storage.read(id)).prd?.approved).toBe(false)
+ }finally{ui.close()}
+})
+
+test('Stop while confirmation saves prevents automatic drafting',async()=>{
+ let calls=0,release!:()=>void;const blocked=new Promise<void>(resolve=>{release=resolve})
+ const {ui}=await savedPrdUI(async()=>{calls++;return uiPrd()},undefined,true,store=>{
+  const save=store.save.bind(store);store.save=async input=>{if(input.type==='save'&&input.phase==='context_ready')await blocked;return save(input)}
+ })
+ try{await wait(()=>ui.frame().includes('Saving locally'));ui.input.write('\x11');await wait(()=>ui.session.isStopped);release();await wait(()=>ui.frame().includes('Saved intake is stopped'));expect(calls).toBe(0)}finally{release();ui.close()}
+})
+
+test('confirmed matching-session answers are saved and included in the automatic PRD request',async()=>{
+ const initial={idea:'Bakery plan',needs:'No payments',success:'Readable on a phone',helpers:'1'}
+ const messages=[{type:'user',isMeta:true,message:{content:'AMIRAHCO project context — confirmed by the user for the lead conversation.\n\nUser-provided project data:'+JSON.stringify(projectContext(initial))}},{type:'assistant',message:{content:[{type:'tool_use',name:'AskUserQuestion',id:'context-question'}]}},{type:'user',message:{content:[{type:'tool_result',tool_use_id:'context-question',content:'Owner answered'}]},toolUseResult:{questions:[{question:'What should ordering do?'}],answers:{'What should ordering do?':'Just a mockup, no payments'}}}] as Message[]
+ let seen:any
+ const {ui,id,storage}=await savedPrdUI(async snapshot=>{seen=snapshot;return uiPrd()},undefined,true,undefined,messages)
+ try{await wait(()=>ui.frame().includes('Review PRD · revision 1'));expect(seen.answers.notes).toContain('Just a mockup, no payments');expect((await storage.read(id)).answers.notes).toContain('What should ordering do?');expect(ui.deliveries()).toBe(0)}finally{ui.close()}
 })
