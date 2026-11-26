@@ -1,5 +1,23 @@
 # Windows package
 
+## Native setup wizard (unpublished candidate)
+
+The EXE now presents a native Windows wizard: welcome/version, scrollable software-license notices with acceptance, application folder, Desktop/Start menu choices, installation progress, and Finish with optional launch. Back preserves selections. Cancel before installation does not install anything. While installation runs, navigation and closing are disabled to prevent a duplicate dispatch; a failed attempt has an actionable Back/Cancel screen and a nonzero exit status until an explicit retry succeeds.
+
+The wizard reuses the existing payload/hash and per-file verification, versioned per-user installation, emerald shortcut icon and `--extract-only` update contract. Unchecked shortcuts leave existing shortcuts unchanged. Choose a full local application folder; drive-relative paths and `%` characters are rejected before installation because CMD expands percent expressions in launch paths. Existing profiles, sessions and projects remain outside replaced binaries. Installing does not grant hosted API access or accept separate hosted-service terms.
+
+Every changed application payload needs a distinct release identity. An earlier local r14-named wizard candidate correctly failed over the owner's different r14 payload; the replacement uses unpublished `1.0.1-pilot.15`. Never overwrite or delete the existing version to make receiving pass. Same-version collisions now explain the problem, and failure details can be copied from the setup screen or read from `%TEMP%\AmirahCoCLI-setup-<id>\setup-error.txt` (the extraction directory has a current-user-only ACL).
+
+The ZIP remains the advanced scripted installer (`install.cmd` / `install.ps1`), with the same license notices included as `licenses.txt`. Its optional `-NoDesktopShortcut`, `-NoStartMenuShortcut` and `-ReportProgress` switches do not change existing default callers. The interactive acceptance page belongs to the EXE; the script has no simulated click-through acceptance.
+
+Run the bounded wizard receiving test with Windows PowerShell 5.1:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\windows-setup-wizard.ps1 -FixtureRoot 'C:\Test Workspaces\New Wizard Fixture'
+```
+
+It compiles the actual C# wizard against a synthetic verified package, drives its own controls, renders offscreen screenshots, exercises real installation and launch/shortcut commands, and kills a bounded extraction before retrying. All destinations are fixture-owned, launch tests use a synthetic command, and no provider request is made. Keep the ordinary clean-install and updater receiving checks as separate evidence. Same-machine tests and offscreen renders do not establish fresh-device or physical owner UI acceptance. Local packages with an existing release sequence are development candidates only; choose a new release identity before any later publication. This change does not publish or modify the production update feed.
+
 The reviewed native Windows x64 EXE and ZIP are staged as release assets, not Git blobs. The public candidate manifest records their exact hashes. Source builds use Node.js 22+ and Bun; no WSL is required for the Windows app.
 
 The existing installer verifies its payload and per-file manifest, installs side by side per user, then updates Desktop/Start-menu shortcuts using the approved emerald icon. Native Node, Python and Git runtimes are bundled in the installer with their own notices. Profiles/projects live outside replaced binaries.
@@ -26,6 +44,10 @@ Run the receiving script in Windows PowerShell 5.1 with a release directory cont
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\windows-clean-install.ps1 -ReleaseDirectory 'C:\Release Packages\r8' -FixtureRoot 'C:\Test Workspaces\AmirahCo Clean Install'
 ```
 
-It verifies both package checksums and matching EXE/ZIP installer contents, then exercises clean installation, the native CMD launcher, both actual shortcut commands, emerald icon bindings and install-over. Extraction, installation, project, profile and shortcut paths contain spaces. Owner shortcuts are never selected as destinations. A synthetic unfinished-work file must remain unchanged. The test writes `receiving.json` inside the fixture and preserves all files, including failed attempts. Use a new fixture for every run; do not delete existing user state to retry.
+It verifies both package checksums and matching EXE/ZIP installer contents, then exercises clean installation, the native CMD launcher, both actual shortcut commands, emerald icon bindings and install-over. Extraction, installation, project, profile and shortcut paths contain spaces. Owner shortcuts are never selected as destinations. A synthetic unfinished-work file must remain unchanged. The test writes `receiving.json` inside the fixture. After an automated run, it removes only its extracted installer and installed-program copies; receipts, project files and profiles remain. This also applies after failure, with the original error retained in the receipt. Use a new fixture for every run; do not delete existing user state to retry.
+
+Add `-KeepFixture` when the installed test client or a failed extraction is needed for subsequent manual inspection. Without that switch, retained test shortcuts document the tested bindings but their temporary program targets have been removed. Cleanup refuses unmarked roots and payload trees containing reparse points. Published packages and ordinary user installations are unaffected by this test-script change. Use a reasonably short fixture root: Windows PowerShell 5.1 ZIP extraction can fail when a root plus a bundled member exceeds legacy path limits.
 
 The command checks use Windows process arguments directly rather than passing nested CMD quotes through PowerShell's argument conversion. This is a same-machine fixture; it does not replace a fresh-device interactive installation or provider test.
+
+To qualify a successor over the actual previous release, add `-PreviousReleaseDirectory 'C:\Release Packages\r14'`. The test verifies that prior EXE's checksum, actually installs it in the isolated fixture, then exercises successor installation and repeat installation. It checks distinct application directories and unchanged prior package/CLI bytes alongside normal shortcut and unfinished-work checks. A same-version repeat of identical bytes alone does not qualify this upgrade path. Guarded cleanup also removes the fixture-owned previous extraction folder.

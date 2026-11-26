@@ -85,3 +85,15 @@ See [public PRD](docs/PRD.md), [security policy](SECURITY.md), [capability statu
 ## Windows window branding
 
 The Windows launcher now applies the white AmirahCo logo on emerald to a dedicated Terminal window while preserving the original desktop icon. Provider and state environment overrides carry through unchanged. See [window branding and verification](docs/windows-terminal-window-icon.md) for supported launch paths, tests and fallback behavior. r14 is published with verified Windows downloads and an active signed update feed. Run `/update`, review the offer and install on the next safe launch; running sessions are not forcibly restarted.
+
+## Current development updates
+
+Source builds include fixes beyond the published r14 Windows downloads:
+
+- Tester keys pasted into provider setup select the hosted tester connection automatically. Resumed sessions use its fixed routing profile; confirmed pre-admission rate limits use the native retry countdown, while exhausted allowances and uncertain deliveries do not replay.
+- `/home` and `/menu` reopen the main menu. Startup progress uses Windows-safe characters, and Jump to bottom occupies its own row outside streamed text.
+- Saved, unactivated projects reopen in native context/PRD review. Matching-session answers can be included in the displayed context. Confirming context saves it and drafts the PRD automatically; PRD approval and Build remain separate, and Stop takes precedence during recovery.
+- PRD review supports Page Up/Page Down without stealing the option-selection arrows or following document growth to its end. Shift+Tab remains available for permission-mode cycling, with Alt+M as a Windows fallback; existing consent and policy checks remain.
+- An unpublished r15 Windows installer adds welcome/version, license notices and acceptance, install-location and shortcut choices, progress, and Finish with optional launch. It uses a distinct version directory and preserves prior installations and saved work. Failures provide copyable details and a private setup log.
+
+The source checkpoint and published installer are separate. These source updates do not replace the public r14 EXE/ZIP or activate a new update offer. The r15 candidate passed local upgrade/recovery checks; owner retry and fresh-device acceptance are not recorded as complete. See [Windows packaging](packaging/windows/README.md), [validation](docs/VALIDATION.md) and [the public PRD](docs/PRD.md).

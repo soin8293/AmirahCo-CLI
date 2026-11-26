@@ -57,3 +57,13 @@ Source implementation applies the official white-on-emerald window icon through 
 ## r14 Windows delivery — November 16, 2026
 
 The immutable r14 EXE, ZIP and checksums are public on GitHub. Complete anonymous downloads match the approved hashes. The same-origin ZIP was verified before atomically activating the signed sequence-14 feed using the existing r8 trust key/schema. All 152 prior website paths retain their hashes except the intended feed replacement; two versioned package paths were added and Hosting configuration is unchanged. The native r8 client accepts the live offer and verifies its actual download. Session-hold/recovery receiving is isolated from owner state; existing sessions, work, manual access approval and allowances remain protected. No allowance renewals, router changes or forced restarts. See [update delivery](UPDATE-RELEASE-RUNBOOK.md).
+
+## Source checkpoint — November 26, 2026
+
+Commit the accumulated native intake/context recovery, PRD-review paging, permission-key compatibility, hosted tester setup/rate handling, streaming layout and Windows setup-wizard changes. Keep the existing TUI, native session/permission boundaries, Stop precedence and unfinished work. The latest source may advance independently of the public Windows installer.
+
+New installer acceptance includes a distinct release identity and qualification from the prior public release, not only clean installation and reinstalling identical bytes. The unpublished r15 candidate passed local wizard, collision refusal, interrupted-install retry and actual r14-to-r15 fixture receiving. Physical owner retry and fresh-device acceptance remain open. The production update feed and published r14 assets are not changed by a source-code push.
+
+Confirm context saves the displayed answers and requests a PRD draft automatically. Approval must still bind the actual current PRD, and Build remains an explicit native action. Generic chat instructions cannot substitute for those records. Confirmed pre-admission tester rate denials may retry through the existing cancellation-aware path; exhausted allowances and uncertain admitted effects may not. No quota or provider-cap increase is part of this checkpoint.
+
+This checkpoint does not claim completion of all one-agent/team project acceptance gates or general hands-free delivery. Validation is recorded in the existing validation guide; current feature status and release gates above continue to apply.

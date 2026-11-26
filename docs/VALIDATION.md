@@ -56,3 +56,17 @@ See [release checklist](RELEASE-CHECKLIST.md), [capability boundaries](CAPABILIT
 The public guides were compared with the owner's released [Workflow Creator](https://github.com/soin8293/workflow-creator), [Context Keeper](https://github.com/soin8293/context-keeper) and [memory_Db](https://github.com/soin8293/memory_Db) documentation. The comparison covered install requirements, an actual-use example, invocation details, data/recovery guidance, contributor entry points and evidence limits.
 
 The review corrected unpublished package commands and upstream clone instructions, added a documentation index and first-project/skill/recovery/privacy/development guides, and removed stale release/feed claims. `node scripts/check-release-docs.mjs` checks local links/headings, required guide presence, bundled skill names, runtime pins and obsolete package-install commands. Its five self-checks run with `--self-test`. External provider behavior and a new live model run are outside this documentation check.
+
+## Source synchronization — November 26, 2026
+
+The source checkpoint includes the accumulated tester setup/rate handling, saved-project context/PRD recovery, paging and keyboard controls, streaming-layout fixes and native Windows setup wizard. Public r14 release assets and the production update feed remain separate and unchanged.
+
+Current local verification uses native Windows Node 24.22.1 and the pinned Bun 1.4.4: TypeScript `tsc --noEmit`, CLI/SDK build, compiled CLI `--version`, 84 targeted Bun checks across ten separately run suites, and 22 startup/updater Node checks passed. The scoped provider run covers tester-key recognition plus custom/OpenAI setup. This is not an all-repository-tests claim.
+
+The broad provider suite exposed a stale navigation fixture missing the existing APISmart preset; its order was corrected without a production workaround. Unrelated legacy AIMLAPI cases still fail; a representative timeout also reproduces against the previous source checkpoint with the same corrected fixture. Failed runs were retained rather than reported as passes. Provider tests use mocks, not live billing or partner inference.
+
+A clean-tree check also found that the unanchored `plan/` ignore rule excluded the native `src/commands/plan/` implementation. The rule now excludes only the root planning folder, and the two existing command source files are included. Keep clean tracked-source verification separate from tests in an established checkout, where ignored files can hide omissions.
+
+The earlier unpublished r15 wizard was qualified with 44 wizard, 31 bounded collision/recovery, 40 actual prior-r14-to-r15 upgrade/reinstall and 18 updater checks. Those are historical artifact results, not proof that a newly rebuilt installer contains every later source edit. Owner/fresh-device acceptance is not recorded as complete; publication requires a separately qualified release identity and package. No installer was rebuilt or published during this source sync.
+
+An exported Git-only source snapshot also passed typechecking, CLI/SDK build and the compiled CLI version check using the existing dependency installation. The snapshot contains the restored Plan command and does not rely on ignored local source files. Dependency reinstallation on a fresh device was not part of this check.

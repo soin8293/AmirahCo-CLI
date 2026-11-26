@@ -1,15 +1,33 @@
 [CmdletBinding()]
 param(
  [Parameter(Mandatory=$true)][string]$ReleaseDirectory,
- [Parameter(Mandatory=$true)][string]$FixtureRoot
+ [Parameter(Mandatory=$true)][string]$FixtureRoot,
+ [switch]$KeepFixture,
+ [string]$PreviousReleaseDirectory
 )
 $ErrorActionPreference='Stop'
 $env:PSModulePath=Join-Path $PSHOME 'Modules'
+function Clear-CompletedWindowsFixture([string]$Root){
+ $full=[IO.Path]::GetFullPath($Root).TrimEnd('\')
+ $marker=Join-Path $full '.amr-clean-install-fixture'
+ if(-not (Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-Content -LiteralPath $marker -Raw) -ne 'amirahco-clean-install-v1'){throw 'Refusing cleanup without the test ownership marker.'}
+ if((Get-Item -LiteralPath $full -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Fixture root is a reparse point.'}
+ $paths=@('Extracted Installer Files','Extracted Previous Installer Files','Installed Programs') | ForEach-Object {Join-Path $full $_}
+ foreach($path in $paths){
+  if(-not [IO.Path]::GetFullPath($path).StartsWith($full+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Fixture cleanup escaped its root.'}
+  if(Test-Path -LiteralPath $path){
+   if((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Fixture payload is a reparse point.'}
+   if(@(Get-ChildItem -LiteralPath $path -Recurse -Force -Attributes ReparsePoint -ErrorAction Stop).Count){throw 'Fixture payload contains a reparse point.'}
+  }
+ }
+ foreach($path in $paths){if(Test-Path -LiteralPath $path){Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction Stop}}
+}
 if(Test-Path -LiteralPath $FixtureRoot){throw 'Use a new fixture folder; existing work is never removed.'}
 if(-not $FixtureRoot.Contains(' ')){throw 'The fixture path must contain spaces.'}
 $release=[IO.Path]::GetFullPath($ReleaseDirectory)
 $fixture=[IO.Path]::GetFullPath($FixtureRoot)
 New-Item -ItemType Directory -Path $fixture | Out-Null
+[IO.File]::WriteAllText((Join-Path $fixture '.amr-clean-install-fixture'),'amirahco-clean-install-v1')
 $checks=New-Object 'System.Collections.Generic.List[string]'
 function Check([bool]$Condition,[string]$Name){if(-not $Condition){throw $Name};$checks.Add($Name)}
 function Invoke-CommandLine([string]$Command,[string]$Arguments){
@@ -61,6 +79,25 @@ try {
  $env:LOCALAPPDATA=Join-Path $fixture 'Local App Data'
  $env:APPDATA=Join-Path $fixture 'Roaming App Data'
  $cmd=Join-Path $env:SystemRoot 'System32\cmd.exe'
+ $previous=$null;$previousHashes=@{}
+ if($PreviousReleaseDirectory){
+  $prior=[IO.Path]::GetFullPath($PreviousReleaseDirectory);$priorExe=$null
+  foreach($line in Get-Content -LiteralPath (Join-Path $prior 'SHA256SUMS.txt')){
+   if($line -match '^([a-fA-F0-9]{64})\s+\*?(.+\.exe)$'){
+    $priorExe=Join-Path $prior $Matches[2]
+    Check ((Get-FileHash -LiteralPath $priorExe -Algorithm SHA256).Hash -eq $Matches[1]) 'Previous installer checksum matches'
+   }
+  }
+  Check ($null -ne $priorExe) 'Previous release includes a verified EXE'
+  $priorExtract=Join-Path $fixture 'Extracted Previous Installer Files'
+  $priorSetup=Start-Process -FilePath $priorExe -ArgumentList ('--extract-only "'+$priorExtract+'"') -WindowStyle Hidden -Wait -PassThru
+  Check ($priorSetup.ExitCode -eq 0) 'Previous installer extracts successfully'
+  $priorReceipt=Join-Path $fixture 'previous-install.json'
+  & (Join-Path $priorExtract 'install.ps1') -InstallRoot $install -DesktopPath $desktop -StartMenuPath $menu -ReceiptPath $priorReceipt
+  $previous=Get-Content -LiteralPath $priorReceipt -Raw | ConvertFrom-Json
+  Check ($previous.state -eq 'installed') 'Previous release is actually installed before upgrade'
+  foreach($file in @('package.json','dist\cli.mjs')){$path=Join-Path $previous.application $file;$previousHashes[$path]=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}
+ }
  foreach($pass in @('clean','install-over')){
   $receipt=Join-Path $fixture ($pass+'-install.json')
   & (Join-Path $extract 'install.ps1') -InstallRoot $install -DesktopPath $desktop -StartMenuPath $menu -ReceiptPath $receipt
@@ -84,12 +121,21 @@ try {
    }
   } finally {Pop-Location}
   Check ((Get-FileHash -LiteralPath $sentinel).Hash -eq $before) ($pass+' unfinished work preserved')
+  if($previous){
+   Check ($previous.application -ne $installed.application) ($pass+' new version uses a distinct application directory')
+   foreach($path in $previousHashes.Keys){Check ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -eq $previousHashes[$path]) ($pass+' older application file preserved: '+(Split-Path $path -Leaf))}
+  }
  }
  $result=@{status='passed';checks=$checks;providerRequests=0;ownerShortcutsChanged=$false;physicalFreshDeviceAcceptance=$false;interactiveUiAcceptance=$false}
+ if($KeepFixture){$result.fixturePayloads='retained'}else{Clear-CompletedWindowsFixture $fixture;$result.fixturePayloads='removed'}
 } catch {
+ $failure=$_
  $result=@{status='failed';checks=$checks;error=$_.Exception.Message}
+ if($KeepFixture){$result.fixturePayloads='retained'}else{
+  try{Clear-CompletedWindowsFixture $fixture;$result.fixturePayloads='removed'}catch{$result.cleanupError=$_.Exception.Message}
+ }
  $result | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $fixture 'receiving.json')
- throw
+ throw $failure
 }
 $result | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $fixture 'receiving.json')
 Write-Output ('Clean Windows receiving passed: '+$checks.Count+' checks. Receipt: '+(Join-Path $fixture 'receiving.json'))
