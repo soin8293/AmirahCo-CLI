@@ -1,4 +1,3 @@
-import { resolve } from 'node:path'
 import {getBundledWorkflowPaths} from '../../services/projectRecords/workflowPaths.js'
 export {getBundledWorkflowPaths} from '../../services/projectRecords/workflowPaths.js'
 export type {BundledWorkflowPaths} from '../../services/projectRecords/workflowPaths.js'
@@ -173,7 +172,7 @@ export function registerAmirahCoCoreSkills(): void {
         if (definition.name === 'amirahco-work') {
           const paths = getBundledWorkflowPaths()
           prompt += paths
-            ? `\n\n## Bundled workflow component\n\n- Foundry runner: ${paths.runner}\n- AmirahCo lifecycle/coordination runner: ${resolve(paths.root,'scripts/amirahco_workflow.py')}\n- Lifecycle graph: ${paths.graph}\n- Runtime root: ${paths.root}\n\nUse Python 3.11 or newer. Inspect the exact database/run supplied by the activation handoff before starting or claiming anything. Use the Foundry runner for frontier, agent registration, claim, journal, submit, release and inspect. Use the lifecycle runner's coordination operation for canonical board events, original-action attempts, write scopes and committed route/control. These paths supply the engine and graph; they do not bypass project approval, native permissions or current controls.`
+            ? `\n\n## Bundled workflow component\n\n- Foundry runner: ${paths.runner}\n- AmirahCo lifecycle/coordination runner: ${paths.lifecycle}\n- Lifecycle graph: ${paths.graph}\n- Runtime root: ${paths.root}\n\nUse Python 3.11 or newer. Inspect the exact database/run supplied by the activation handoff before starting or claiming anything. Use the Foundry runner for frontier, agent registration, claim, journal, submit, release and inspect. Use the lifecycle runner's coordination operation for canonical board events, original-action attempts, write scopes and committed route/control. On resume, count existing teammates before adding missing members. Never repeat an active claim. Keep one-agent owner review idle. For a decision, post ASK separately with a unique nonempty body.correlation_id. The addressed recipient answers later with the same correlation_id and reversed producer/recipient. Use project-records verify to check all board pages and current evidence. These paths supply the engine and graph; they do not bypass project approval, native permissions or current controls.`
             : '\n\n## Bundled workflow component\n\nThe packaged workflow runtime or lifecycle graph is missing. Hold workflow execution and report this installation defect; do not substitute an owner-specific path or fabricate a run.'
         }
         return [{ type: 'text', text: appendArgs(prompt, args) }]

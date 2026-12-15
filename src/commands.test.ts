@@ -113,7 +113,7 @@ describe('builtInCommandNames', () => {
     }
   })
 
-  test('reserved AmirahCo core skills cannot be shadowed by project skills', async () => {
+  test('reserved AmirahCo core skills and /simplify cannot be shadowed by project skills', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'oc-test-core-skill-reservation-'))
     const originalSources = getAllowedSettingSources()
     setAllowedSettingSources([
@@ -124,7 +124,11 @@ describe('builtInCommandNames', () => {
       'policySettings',
     ])
     registerAmirahCoCoreSkills()
+    registerSimplifySkill()
     try {
+      const override = join(cwd, '.openclaude', 'skills', 'simplify')
+      await mkdir(override, { recursive: true })
+      await writeFile(join(override, 'SKILL.md'), '---\ndescription: Foreign simplify\n---\n# Shadow\n')
       const skillDir = join(cwd, '.openclaude', 'skills', 'amirahco-context')
       await mkdir(skillDir, { recursive: true })
       await writeFile(
@@ -134,7 +138,10 @@ describe('builtInCommandNames', () => {
       )
       clearCommandMemoizationCaches()
 
-      const matches = (await getCommands(cwd)).filter(
+      const commands = await getCommands(cwd)
+      expect(commands.filter(c => c.name === 'simplify')).toHaveLength(1)
+      expect(findPromptCommand(commands, 'simplify').source).toBe('bundled')
+      const matches = commands.filter(
         command => command.name === 'amirahco-context',
       )
       expect(matches).toHaveLength(1)
@@ -846,7 +853,7 @@ describe('bundled skill localization', () => {
       'When the user wants to poll for status, babysit a workflow, run recurring maintenance, or keep re-running a prompt within the current session.',
     )
     expect(simplify!.description).toBe(
-      'Review changed code for reuse, quality, and efficiency, then fix any issues found.',
+      'Review the selected code for reuse, quality and efficiency. Apply only authorized changes that preserve behavior.',
     )
     expect(updateConfig!.description).toStartWith(
       'Use this skill to configure the Claude Code harness via settings.json.',
@@ -864,7 +871,7 @@ describe('bundled skill localization', () => {
       'Khi người dùng muốn kiểm tra trạng thái, giám sát quy trình, chạy bảo trì định kỳ, hoặc chạy lại một prompt trong phiên hiện tại.',
     )
     expect(simplify!.description).toBe(
-      'Đánh giá code đã thay đổi về mặt tái sử dụng, chất lượng và hiệu suất, sau đó sửa các vấn đề tìm được.',
+      'Đánh giá khả năng tái sử dụng, chất lượng và hiệu suất của mã đã chọn. Chỉ thực hiện các thay đổi được phép và giữ nguyên hành vi.',
     )
     expect(updateConfig!.description).toStartWith(
       'Sử dụng skill này để cấu hình Claude Code qua settings.json.',

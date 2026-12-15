@@ -186,6 +186,14 @@ async function navigateToPreset(
   }
 }
 
+async function selectCodexPreset(mounted: Awaited<ReturnType<typeof mountProviderManager>>) {
+  await waitForFrameOutput(mounted.getOutput, frame => frame.includes('Set up provider'))
+  // The picker shows 13 rows. Codex can be below the initial viewport.
+  await navigateToPreset(mounted.stdin, 'Codex OAuth')
+  await waitForFrameOutput(mounted.getOutput, frame => frame.includes('Codex OAuth'))
+  mounted.stdin.write('\r')
+}
+
 function createDeferred<T>(): {
   promise: Promise<T>
   resolve: (value: T) => void
@@ -793,6 +801,8 @@ async function renderProviderManagerFrame(
 
 beforeEach(async () => {
   await acquireSharedMutationLock('components/ProviderManager.test.tsx')
+  // Ambient credentials change the wizard steps before the fixture can select a key.
+  for (const key of Object.keys(ORIGINAL_ENV)) delete process.env[key]
 })
 
 afterEach(() => {
@@ -4885,13 +4895,7 @@ test('ProviderManager first-run Codex OAuth switches the current session after l
     onDone,
   })
 
-  await waitForFrameOutput(
-    mounted.getOutput,
-    frame => frame.includes('Set up provider') && frame.includes('Codex OAuth'),
-  )
-
-  await navigateToPreset(mounted.stdin, 'Codex OAuth')
-  mounted.stdin.write('\r')
+  await selectCodexPreset(mounted)
 
   await waitForCondition(() => onDone.mock.calls.length > 0)
 
@@ -4956,13 +4960,7 @@ test('ProviderManager Codex OAuth waiting state masks the paste field and delega
     onDone,
   })
 
-  await waitForFrameOutput(
-    mounted.getOutput,
-    frame => frame.includes('Set up provider') && frame.includes('Codex OAuth'),
-  )
-
-  await navigateToPreset(mounted.stdin, 'Codex OAuth')
-  mounted.stdin.write('\r')
+  await selectCodexPreset(mounted)
 
   // Non-SSH session shows the generic "paste the callback URL" hint and the input.
   await waitForFrameOutput(
@@ -5027,14 +5025,7 @@ test('ProviderManager Codex OAuth waiting state shows the SSH banner and surface
       onDone,
     })
 
-    await waitForFrameOutput(
-      mounted.getOutput,
-      frame =>
-        frame.includes('Set up provider') && frame.includes('Codex OAuth'),
-    )
-
-    await navigateToPreset(mounted.stdin, 'Codex OAuth')
-    mounted.stdin.write('\r')
+    await selectCodexPreset(mounted)
 
     // SSH session shows the dedicated banner instead of the generic hint.
     await waitForFrameOutput(
@@ -5126,13 +5117,7 @@ test('ProviderManager first-run Codex OAuth surfaces credential storage warnings
     onDone,
   })
 
-  await waitForFrameOutput(
-    mounted.getOutput,
-    frame => frame.includes('Set up provider') && frame.includes('Codex OAuth'),
-  )
-
-  await navigateToPreset(mounted.stdin, 'Codex OAuth')
-  mounted.stdin.write('\r')
+  await selectCodexPreset(mounted)
 
   await waitForCondition(() => onDone.mock.calls.length > 0)
 
@@ -5216,13 +5201,7 @@ test('ProviderManager first-run Codex OAuth reports next-startup fallback when s
     onDone,
   })
 
-  await waitForFrameOutput(
-    mounted.getOutput,
-    frame => frame.includes('Set up provider') && frame.includes('Codex OAuth'),
-  )
-
-  await navigateToPreset(mounted.stdin, 'Codex OAuth')
-  mounted.stdin.write('\r')
+  await selectCodexPreset(mounted)
 
   await waitForCondition(() => onDone.mock.calls.length > 0)
 
@@ -5322,13 +5301,7 @@ test('ProviderManager does not hijack a manual Codex profile when OAuth credenti
     onDone,
   })
 
-  await waitForFrameOutput(
-    mounted.getOutput,
-    frame => frame.includes('Set up provider') && frame.includes('Codex OAuth'),
-  )
-
-  await navigateToPreset(mounted.stdin, 'Codex OAuth')
-  mounted.stdin.write('\r')
+  await selectCodexPreset(mounted)
 
   await waitForCondition(() => onDone.mock.calls.length > 0)
 

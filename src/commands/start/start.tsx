@@ -19,7 +19,7 @@ import ScrollBox,{type ScrollBoxHandle} from '../../ink/components/ScrollBox.js'
 import {ScrollKeybindingHandler} from '../../components/ScrollKeybindingHandler.js'
 import {useSetAppState} from '../../state/AppState.js'
 import {exitTeammateView} from '../../state/teammateViewHelpers.js'
-import {approvedBuildAutonomy,completeProjectContext,contextSummary,projectContext,projectContextError,recommendAgents} from './projectContext.js'
+import {approvedBuildAutonomy,buildHandoffHold,completeProjectContext,contextSummary,projectContext,projectContextError,recommendAgents} from './projectContext.js'
 import {getGlobalConfig,saveGlobalConfig} from '../../utils/config.js'
 import {getSessionId} from '../../bootstrap/state.js'
 import reconciler from '../../ink/reconciler.js'
@@ -28,7 +28,7 @@ import {useKeybindings} from '../../keybindings/useKeybinding.js'
 import {useShortcutDisplay} from '../../keybindings/useShortcutDisplay.js'
 import {IntakeStore,NativeIntakeSession,intakeStateRoot,intakeAnswers,setIntakeWorkHold,type IntakeSnapshot} from '../../services/projectRecords/intakeStore.js'
 import {starterCapabilityProfileDigest} from '../../services/projectRecords/integrationContract.js'
-import {admitFoundry,bindFoundryActivation} from '../../services/projectRecords/foundryBridge.js'
+import {admitFoundry,bindFoundryActivation,checkCoordinationStop} from '../../services/projectRecords/foundryBridge.js'
 import {getBundledWorkflowPaths} from '../../services/projectRecords/workflowPaths.js'
 import {resolveWorkflowPython,runtimeCommand} from '../../services/projectRecords/workflowRuntime.js'
 
@@ -244,6 +244,8 @@ function PrdReview(){
   const [pending,setPending]=useState(false),[problem,setProblem]=useState(''),[editing,setEditing]=useState(false)
   const [change,setChange]=useState(()=>state.session.snapshot?.prdRequest?.status==='requested'?state.session.snapshot.prdRequest.changeRequest:''),[cursor,setCursor]=useState(0)
   const scroll=useRef<ScrollBoxHandle>(null),entered=useRef(false)
+  const handingOff=useRef(false)
+  const [opening,setOpening]=useState(false)
   useRegisterKeybindingContext('PrdReview',true)
   const pagePrd=(direction:number)=>{const pane=scroll.current;if(pane)pane.scrollBy(direction*Math.max(1,pane.getViewportHeight()-1))}
   useKeybindings({'prd:pageUp':()=>pagePrd(-1),'prd:pageDown':()=>pagePrd(1)},{context:'PrdReview'})
@@ -276,7 +278,7 @@ function PrdReview(){
     entered.current=true
     if(wizard.wizardData.generatePrd){wizard.updateWizardData({generatePrd:false});generate('')}
   },[])
-  const blocked=state.busy||pending||state.session.isStopped||Boolean(snapshot?.stopped)
+  const blocked=state.busy||pending||opening||state.session.isStopped||Boolean(snapshot?.stopped)
   const material=Boolean(prd?.content.openQuestions.length||prd?.content.requirements.some(r=>r.openQuestions.length))
   const questions=[...new Set([...(prd?.content.openQuestions||[]),...(prd?.content.requirements.flatMap(r=>r.openQuestions)||[])])]
   const status=pending?'Creating your PRD…':snapshot?.prdRequest?.status==='requested'?'A draft request is unfinished':!prd?'Create your PRD':prd.stale?'Your saved answers changed — update this PRD':prd.projectionPending?'PRD saved; document repair needed':snapshot?.activation?'Build activated — reopen the same project run':prd.approved?'PRD approved — ready to Build':`Review PRD · revision ${prd.revision}`
@@ -286,6 +288,7 @@ function PrdReview(){
     ]),'Proposed assumptions',...(prd.content.assumptions.length?prd.content.assumptions:['None recorded.']),'','Material open questions',...(prd.content.openQuestions.length?prd.content.openQuestions:['None recorded.']),'','Applied owner changes',...(prd.ownerChanges?.length?prd.ownerChanges:['None recorded.']),'','Saved owner input',...Object.entries(snapshot!.answers).map(([key,value])=>`${key}: ${value}`),...(snapshot!.clarification?[`Personalized questions and responses: ${snapshot!.clarification}`]:[]),...(snapshot!.prdRequest?.changeRequest?[`Your revision request: ${snapshot.prdRequest.changeRequest}`]:[]),'',`PRD.md: ${prd.file}`,'Referenced files and URLs were not opened during this tool-free drafting step.',
   ].join('\n'):'Your saved answers become a proposed PRD and database records. You will review and approve its current revision before any later Start action. Creating a draft uses your configured AI.'
   return <Box flexDirection="column"><Text bold color="success">{status}</Text><ScrollBox ref={scroll} followContent={false} height={Math.max(3,Math.min(8,Math.floor(rows*.75)-14))} flexDirection="column"><Text color="text">{lines}</Text></ScrollBox><Text dimColor>PgUp/PgDn scroll the PRD</Text>
+    {opening&&<Text color="success">Checking the saved build…</Text>}
     {problem&&<Text color="error">{problem}</Text>}
     {!pending&&snapshot?.prdRequest?.status==='requested'&&<Text>A previous request is unfinished. It will not replay automatically. Generate a new draft sends a new AI request.</Text>}
     {material&&<Text color="warning">Approval is locked: {questions.length} unanswered {questions.length===1?'question':'questions'}. Choose Request changes.</Text>}
@@ -299,14 +302,21 @@ function PrdReview(){
     ]} select={value=>{
       if(blocked)return
       if(value==='build'&&prd?.approved){
+        if(handingOff.current||state.session.pending)return
+        const controller=new AbortController()
+        state.abortAI.current=controller
         const handoff=async(saved:IntakeSnapshot)=>{
+          if(controller.signal.aborted||state.abortAI.current!==controller)return
           const activation=saved.activation
           if(!activation){setProblem('Activation was not saved. Reopen this project and retry the same Build action.');return}
+          if(activation.nativeSessionId!==state.session.sessionId){setProblem('This build belongs to another session. Open the original session from Session history.');return}
+          handingOff.current=true
+          setOpening(true);setProblem('')
           try{
             const mayIssue=async()=>{
-              if(state.session.isStopped||state.session.snapshot?.stopped)return false
+              if(controller.signal.aborted||state.session.isStopped||state.session.snapshot?.stopped)return false
               const current=await state.session.store.read(saved.projectId)
-              return !current.stopped&&!current.projectionPending&&!current.prd?.stale&&!current.prd?.projectionPending&&current.prd?.approved===true&&current.activation?.activationId===activation.activationId&&current.prd.revision===activation.planRevision&&current.prd.meaningHash===activation.meaningHash
+              return !controller.signal.aborted&&!state.session.isStopped&&current.sequence===saved.sequence&&!current.stopped&&!current.projectionPending&&!current.prd?.stale&&!current.prd?.projectionPending&&current.prd?.approved===true&&current.activation?.activationId===activation.activationId&&current.prd.revision===activation.planRevision&&current.prd.meaningHash===activation.meaningHash
             }
             const python=await resolveWorkflowPython()
             const binding=await bindFoundryActivation(state.session.store,saved,mayIssue)
@@ -315,22 +325,25 @@ function PrdReview(){
             const workflow=getBundledWorkflowPaths()
             if(!workflow)throw new Error('Packaged workflow entrypoint is unavailable; activation is retained.')
             const admitted=binding.inspection.run.current_node==='admission'&&binding.inspection.run.status==='ready'?await admitFoundry(binding,controlRef,state.permissionMode,activation.nativeSessionId,state.model,mayIssue):binding.inspection.run
+            await checkCoordinationStop(binding)
             if(!await mayIssue()){setProblem('Stop or a project change holds this build. Reopen the same saved activation; no native work was dispatched.');return}
-            if(!['work','review','repair','complete','stopped','blocked'].includes(admitted.current_node))throw new Error('Foundry did not reach a recoverable project obligation.')
-            const packet=['AMIRAHCO Build activation and native admission accepted. Continue immediately in this same native session; do not ask the owner to type start or repeat intake.',`Project: ${saved.projectId}`,`Activation: ${activation.activationId}@${activation.revision}`,`PRD: revision ${activation.planRevision}; meaning ${activation.meaningHash}`,`Context packet: ${activation.contextPacketId}@${activation.contextPacketRevision}; digest ${activation.contextDigest}`,`Selected total: ${activation.selectedTotal} including the current lead. Create exactly ${Math.max(0,activation.selectedTotal-1)} native teammate(s); create no hidden reviewer or assistant lead.`,`Workspace binding: ${activation.workspaceRoot}`,`Capability profile: ${activation.capabilityProfileDigest}`,`Foundry database: ${binding.db}`,`Foundry run: ${binding.runId}; revision ${admitted.revision}; current obligation ${admitted.current_node}`,`Native session registered: ${activation.nativeSessionId}; model ${state.model}; permission state observed at admission ${state.permissionMode}`,approvedBuildAutonomy(activation.selectedTotal),'Treat these as immutable references to separate app, Foundry and native authorities. Invoke the packaged amirahco-context and amirahco-work skills through the native Skill tool, inspect this existing run, claim its current obligation, and submit actual RESULT/check evidence through the Foundry protocol. Use existing native tasks and in-app agent tabs as the live view. Context grants no permissions. Respect current native permission mode, Stop, tool checks, claims, limits and owner controls. Reconcile this original run/action before creating anything new.'].join('\n')
+            const hold=buildHandoffHold(admitted,activation.selectedTotal)
+            if(hold){done(hold,{display:'system',shouldQuery:false});return}
+            const packet=['AMIRAHCO Build activation and native admission accepted. Continue immediately in this same native session; do not ask the owner to type start or repeat intake.',`Project: ${saved.projectId}`,`Activation: ${activation.activationId}@${activation.revision}`,`PRD: revision ${activation.planRevision}; meaning ${activation.meaningHash}`,`Context packet: ${activation.contextPacketId}@${activation.contextPacketRevision}; digest ${activation.contextDigest}`,`Selected total: ${activation.selectedTotal} including the current lead. Reconcile existing teammates, tasks and claims first. Add only missing members up to ${activation.selectedTotal-1} teammates. Never duplicate an agent or add a hidden reviewer.`,`Workspace binding: ${activation.workspaceRoot}`,`Capability profile: ${activation.capabilityProfileDigest}`,`Foundry database: ${binding.db}`,`Foundry run: ${binding.runId}; revision ${admitted.revision}; current obligation ${admitted.current_node}`,`Native session registered: ${activation.nativeSessionId}; model ${state.model}; permission state observed at admission ${state.permissionMode}`,approvedBuildAutonomy(activation.selectedTotal),'Treat these as immutable references to separate app, Foundry and native authorities. Invoke the packaged amirahco-context and amirahco-work skills through the native Skill tool, inspect the existing run, and reconcile the current obligation before claiming. At review, invoke amirahco-review and use an eligible independent member of the existing roster. Never review your own work as independent. If none is eligible, hold for the owner. Submit actual RESULT/check evidence through the Foundry protocol. Use existing native tasks and in-app agent tabs as the live view. Context grants no permissions. Respect current native permission mode, Stop, tool checks, claims, limits and owner controls. Reconcile this original run/action before creating anything new.'].join('\n')
             const runtimeInstructions=[
               `App record reader: ${runtimeCommand(process.execPath,[process.argv[1]!, 'project-records','read',saved.projectId])}`,
-              `Preferred result handoff: ${runtimeCommand(process.execPath,[process.argv[1]!, 'project-records','prepare',saved.projectId,'result-submission.json'])}. Keep the prepared context unchanged, fill the actual artifact/evidence paths and performed checks, then run the same command with submit instead of prepare. This supplies IDs, hashes and CAS fields through the owning writer; never hand-invent them. Exact retries use the same prepared file. Set selfReview only for a genuine self-check; never owner acceptance.`,
+              `Preferred result handoff: ${runtimeCommand(process.execPath,[process.argv[1]!, 'project-records','prepare',saved.projectId,'result-submission.json'])}. Keep the prepared context unchanged, fill the actual artifact/evidence paths and performed checks, then run the same command with submit instead of prepare. This supplies IDs, hashes and CAS fields through the owning writer; never hand-invent them. Exact retries use the same prepared file. For a genuinely new check after a resolved attempt, prepare a fresh filename and preserve the original. Set selfReview only for a genuine self-check; never owner acceptance.`,
               `App result writer: ${runtimeCommand(process.execPath,[process.argv[1]!, 'project-records','record',saved.projectId,'INPUT.json'])}`,
-              `Typed record contract: ${workflow.root}/../../src/services/projectRecords/projectRecordContract.ts. Preserve each original operationId across retries. Bind sessionId to the activation nativeSessionId. Record actual artifact hashes, performed criterion checks and self_check review. This agent interface refuses acceptance, owner/independent review and requirement changes. Final owner acceptance remains a hold, never an invented record.`,
-              `Supported Foundry runner: ${workflow.root}/scripts/amirahco_workflow.py`,
+              `Record help: ${runtimeCommand(process.execPath,[process.argv[1]!, 'project-records','--help'])}. Preserve each original operationId and native session. Use prepare and submit for actual artifacts and checks. Do not supply owner_review checks, impersonate a reviewer, accept work or change requirements.`,
+              `Verify saved evidence: ${runtimeCommand(process.execPath,[process.argv[1]!, 'project-records','verify',saved.projectId])}. A terminal workflow alone is not acceptance.`,
+              `Supported Foundry runner: ${workflow.lifecycle}`,
               `Workflow Python: ${python}. Use this verified executable for all Foundry operations. ${process.platform==='win32'?'Run these commands with the native PowerShell tool.':'Run these commands with the native shell tool.'}`,
-              `Inspect this existing run: ${runtimeCommand(python,['-I','-X','utf8',workflow.root+'/scripts/amirahco_workflow.py','inspect','--db',binding.db,'--run-id',binding.runId])}`,
+              `Inspect this existing run: ${runtimeCommand(python,['-I','-X','utf8',workflow.lifecycle,'inspect','--db',binding.db,'--run-id',binding.runId])}`,
               'Use this runner\'s --help for coordination claims, events and original effects. Load amirahco-work before operating the workflow. Never use sqlite3, raw SQL, or a replacement database reader to inspect or advance Foundry. Do not create a new run.',
             ].join('\n')
-            const terminal=['complete','stopped','blocked'].includes(admitted.current_node)
-            done(terminal?`Project run reopened: ${admitted.current_node}.`:'Build admitted. Starting the project now…',{display:'system',shouldQuery:!terminal,metaMessages:[packet,runtimeInstructions]})
+            done(admitted.current_node==='review'?'Checking who can review this work…':'Build admitted. Starting the project now…',{display:'system',shouldQuery:true,metaMessages:[packet,runtimeInstructions]})
           }catch(error){setProblem(error instanceof Error?error.message:'Foundry admission is unavailable. The saved activation remains recoverable.')}
+          finally{handingOff.current=false;setOpening(false)}
         }
         if(snapshot?.activation){void handoff(snapshot);return}
         const workspace=projectContext(snapshot!.answers).currentWorkspace

@@ -50,6 +50,8 @@ These are packaged adaptations, not installations of every upstream plugin, comm
 
 ## Use /simplify
 
+The native `/simplify` command and the nine bundled AmirahCo skill names take precedence over matching project names and aliases. Give a custom command a distinct name to use it alongside the built-ins.
+
 For a review without edits:
 
 ```text
@@ -67,6 +69,8 @@ The command stays in the current native session and loads the quality guidance t
 Review-only work stays read-only. Authorized cleanup still respects permissions, Stop, current requirements and writable scope. The command does not enable an automatic repair loop or turn self-review into independent or owner acceptance.
 
 ## Agents and interruptions
+
+When you reopen Build, return to the original session. An existing claim, a wait, a terminal run or a one-agent review will not start another work prompt. If you back out while the activation is saving, the saved project stays available for a later, explicit continuation.
 
 The selected total includes the lead. One agent uses the current session; larger totals use native teammates and their in-app tabs. Native teams are experimental and opt-in in this release. Exact selected-team completion, rollover and high-pressure recovery still need broader qualification.
 

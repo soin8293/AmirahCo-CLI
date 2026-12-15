@@ -1,5 +1,13 @@
 # Public release PRD
 
+## Workflow reliability — December 14, 2026
+
+Source scope only. Reopen the original approved Build in its own native session and check Stop before handing off work. Keep claimed runs, waits, terminal outcomes and solo owner review from issuing another prompt. Preserve the saved activation when the user leaves during a save.
+
+Require the latest applicable check, reviewed file contents, matching acceptance, consistent workflow verdict and all board answers for integrated completion. Replay an interrupted submission without replacing newer evidence. A separate recheck must be distinguishable even when its output is identical. Keep owner decisions separate from agent evidence.
+
+Use the packaged runners, preserve native skill and `/simplify` selection, and provide one [repeatable source check](DEVELOPMENT.md#run-relevant-checks). See [validation](VALIDATION.md) for scope and limits. This change does not publish an installer or enable automated deployment.
+
 ## Direct download buttons — November 8, 2026
 
 Place prominent **Download for Windows** and **Download ZIP** buttons directly below the repository graphic. Link them to the immutable published r8 EXE and Windows x64 installer ZIP; the ZIP is not described as a portable edition. Verify both badge images and anonymous download links before publication. Keep the existing setup/checksum instructions and artwork. Remove security-status badges from the header while retaining the enabled controls and their verification details in Security. No installer, release asset, update feed, account or allowance changes.

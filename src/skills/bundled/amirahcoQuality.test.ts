@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 import type { ToolUseContext } from '../../Tool.js'
 import { clearBundledSkills, getBundledSkills } from '../bundledSkills.js'
-import { conflictsWithAmirahCoProductSkill } from '../reservedSkills.js'
+import { conflictsWithAmirahCoProductSkill, conflictsWithNativeCommand } from '../reservedSkills.js'
 import { isPublicSkill } from '../../cli/handlers/skillsListFormat.js'
 import { registerAmirahCoCoreSkills } from './amirahcoCore.js'
 import {
@@ -73,6 +73,9 @@ test('resources are the frozen non-entrypoint allowlist and retain all three lic
 })
 
 test('simplify keeps native scope, read-only review and single-session guidance', async () => {
+  expect(conflictsWithNativeCommand('simplify')).toBe(true)
+  expect(conflictsWithNativeCommand('plugin:simplify')).toBe(false)
+  expect(conflictsWithAmirahCoProductSkill('simplify')).toBe(false)
   registerSimplifySkill()
   const skill = getBundledSkills()[0]
   if (!skill || skill.type !== 'prompt') throw new Error('Missing simplify')

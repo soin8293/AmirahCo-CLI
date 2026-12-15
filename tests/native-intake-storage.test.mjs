@@ -39,7 +39,10 @@ test('native record command verifies real bytes, scope, exact replay and owner b
  process.env.XDG_STATE_HOME=state
  try{
   await mkdir(workspace);await writeFile(join(workspace,'result.txt'),'actual bytes')
-  await store.save(mutation(id));await store.prd(await prdRequest(store,id));await approvePrd(store,id)
+  await store.save(mutation(id))
+  const draftRequest=await prdRequest(store,id)
+  draftRequest.draft.requirements[0].criteria.push({key:'C2',description:'Check HTML',method:'tool_check',blocking:true})
+  await store.prd(draftRequest);await approvePrd(store,id)
   const active=await activateProject(store,id,{workspaceRoot:workspace})
   const input={projectId:id,operationId:randomUUID(),recordId:randomUUID(),sessionId:active.activation.nativeSessionId,expectedSequence:active.sequence,type:'artifact',artifactId:randomUUID(),kind:'file',relativeLocator:'result.txt',byteLength:12,sha256:createHash('sha256').update('actual bytes').digest('hex'),classification:'private',links:[]}
   const file=join(state,'record.json');await writeFile(file,JSON.stringify(input))
@@ -47,9 +50,12 @@ test('native record command verifies real bytes, scope, exact replay and owner b
   assert.equal((await projectRecordsCommand(['record',id,file])).operation.recordId,saved.operation.recordId)
   assert.equal((await projectRecordsCommand(['completion',id])).artifactIds.length,1)
   assert.equal((await projectRecordsCommand(['read',id])).projectId,id)
-  const criterion=active.prd.records.find(row=>row.kind==='criterion')
+  const criterion=active.prd.records.find(row=>row.kind==='criterion'&&row.body.method==='tool_check')
+  const owner=active.prd.records.find(row=>row.kind==='criterion'&&row.body.method==='owner_review')
   const check={projectId:id,operationId:randomUUID(),recordId:randomUUID(),sessionId:active.activation.nativeSessionId,expectedSequence:active.sequence,type:'check',criterionId:criterion.id,criterionRevision:criterion.revision,artifactIds:[input.artifactId],checker:'fixture-tool',method:'tool_check',inputHashes:['0'.repeat(64)],outcome:'pass',evidenceRefs:['fixture:performed-check'],links:[]}
   await writeFile(file,JSON.stringify(check));await assert.rejects(()=>projectRecordsCommand(['record',id,file]),/exact recorded artifact hashes/)
+  await writeFile(file,JSON.stringify({...check,criterionId:owner.id,criterionRevision:owner.revision,inputHashes:[input.sha256]}))
+  await assert.rejects(()=>projectRecordsCommand(['record',id,file]),/owner review/)
   await writeFile(file,JSON.stringify({...check,inputHashes:[input.sha256]}));await projectRecordsCommand(['record',id,file])
   await writeFile(join(workspace,'result.txt'),'changed bytes')
   await writeFile(file,JSON.stringify({...check,operationId:randomUUID(),recordId:randomUUID(),inputHashes:[input.sha256]}))
@@ -65,6 +71,46 @@ test('native record command verifies real bytes, scope, exact replay and owner b
   await assert.rejects(()=>projectRecordsCommand(['record',id,file]),/impersonate/)
   assert.equal((await projectRecordsCommand(['completion',id])).artifactIds.length,1)
  }finally{await store.close();if(oldState===undefined)delete process.env.XDG_STATE_HOME;else process.env.XDG_STATE_HOME=oldState}
+})
+
+test('legacy receipts and interrupted intents cannot replace a later failed check',async()=>{
+ const root=await fixture(),workspace=join(root,'workspace'),id=randomUUID(),store=new IntakeStore(root)
+ try{
+  await mkdir(workspace);await writeFile(join(workspace,'output.txt'),'observed')
+  await store.save(mutation(id))
+  const candidate=await prdRequest(store,id)
+  candidate.draft.requirements[0].criteria[0].method='tool_check'
+  await store.prd(candidate);await approvePrd(store,id)
+  const saved=await activateProject(store,id,{workspaceRoot:workspace})
+  const context={projectId:id,activationId:saved.activation.activationId,nativeSessionId:saved.activation.nativeSessionId,intakeSequence:saved.sequence,prdRevision:saved.prd.revision,meaningHash:saved.prd.meaningHash}
+  const result=outcome=>JSON.stringify({version:1,context,artifacts:['output.txt'],checks:[{criterionKey:'R1-C1',artifactPaths:['output.txt'],evidencePaths:['output.txt'],method:'inspect',outcome}],selfReview:true})
+  await writeFile(join(workspace,'legacy.json'),result('pass'))
+  await writeFile(join(workspace,'interrupted.json'),result('pass'))
+  await writeFile(join(workspace,'failed.json'),result('fail'))
+  await writeFile(join(workspace,'first.json'),result('pass'))
+  const crashAfterIntent=async file=>{
+   const interrupted=new IntakeStore(root,'submission_after_intent_exit')
+   try{await assert.rejects(()=>submitResult(interrupted,id,file),{code:'UNKNOWN'})}finally{await interrupted.close()}
+  }
+  await crashAfterIntent('first.json')
+  // Simulate the old writer's unversioned receipt through the owning API.
+  const legacy={read:store.read.bind(store),completion:store.completion.bind(store),record:async(...args)=>{
+   const saved=await store.record(...args)
+   delete saved.operation.identityVersion
+   return saved
+  }}
+  const old=await submitResult(legacy,id,'legacy.json')
+  assert.equal(old.completion.satisfiedCriteria.length,1)
+  await assert.rejects(()=>submitResult(store,id,'first.json'),{code:'STALE_CONTEXT'})
+  assert.deepEqual(await store.completion(id),old.completion)
+  await crashAfterIntent('interrupted.json')
+  const failed=await submitResult(store,id,'failed.json')
+  const replay=await submitResult(legacy,id,'legacy.json')
+  assert.equal(replay.reviewId,old.reviewId)
+  assert.deepEqual(replay.completion,failed.completion)
+  await assert.rejects(()=>submitResult(store,id,'interrupted.json'),{code:'STALE_CONTEXT'})
+  assert.deepEqual(await store.completion(id),failed.completion)
+ }finally{await store.close()}
 })
 
 test('prepared result submissions supply stable identities, exact criteria, actual hashes and self-review without owner acceptance',async()=>{
@@ -96,6 +142,27 @@ test('prepared result submissions supply stable identities, exact criteria, actu
   await writeFile(file,JSON.stringify({...input,checks:[{...input.checks[0],criterionKey:'R9-C1'}],selfReview:false}))
   await assert.rejects(()=>projectRecordsCommand(['submit',id,'submission.json']),/Unknown current criterion/)
   assert.equal((await store.completion(id)).checkIds.length,1)
+  await writeFile(file,JSON.stringify(input))
+  const fresh=async(name,outcome)=>{
+    const draft=await projectRecordsCommand(['prepare',id,name])
+    await writeFile(draft.prepared,JSON.stringify({...input,checks:[{...input.checks[0],outcome}]}))
+    return projectRecordsCommand(['submit',id,name])
+  }
+  const failed=await fresh('failed.json','fail')
+  assert.deepEqual(failed.completion.satisfiedCriteria,[])
+  const old=await projectRecordsCommand(['submit',id,'submission.json'])
+  assert.deepEqual(old.checkIds,receipt.checkIds)
+  assert.deepEqual(old.completion.satisfiedCriteria,[],'old retry cannot overturn a later failure')
+  const passed=await fresh('rechecked.json','pass')
+  assert.notDeepEqual(passed.checkIds,receipt.checkIds)
+  assert.equal(passed.completion.satisfiedCriteria.length,1)
+  await writeFile(join(workspace,'result.txt'),'other bytes')
+  await fresh('changed.json','fail')
+  await writeFile(join(workspace,'result.txt'),'verified')
+  const restored=await fresh('restored.json','pass')
+  assert.notDeepEqual(restored.artifactIds,receipt.artifactIds)
+  assert.equal(restored.completion.satisfiedCriteria.length,1)
+  assert.deepEqual((await projectRecordsCommand(['submit',id,'restored.json'])).checkIds,restored.checkIds)
  }finally{await store.close();if(oldState===undefined)delete process.env.XDG_STATE_HOME;else process.env.XDG_STATE_HOME=oldState}
 })
 
@@ -139,6 +206,25 @@ test('typed project records bind run, artifact, check, review, acceptance, incid
   const incidentId=randomUUID(),incident=await store.record({...base,type:'incident',operationId:randomUUID(),recordId:incidentId,failureClass:'observed-test-failure',observedEvidence:['check initially failed before repair'],impact:'Blocked acceptance until repaired.',preventionEvidence:['regression check added'],links:[]})
   await store.record({...base,type:'lesson',operationId:randomUUID(),recordId:randomUUID(),incidentId,incidentRevision:incident.operation.recordRevision,prevention:'Run the regression check before review.',status:'activated',links:[]})
   const complete=await store.completion(id);assert.equal(complete.ready,true,JSON.stringify(complete));assert.equal(complete.blockers.length,0);assert.equal(complete.satisfiedCriteria.length,1)
+  const nextCheck=async outcome=>{
+    const recordId=randomUUID()
+    await store.record({...base,type:'check',operationId:randomUUID(),recordId,criterionId:criterion.id,criterionRevision:criterion.revision,artifactIds:[artifactId],checker:sessionId,method:'render-and-inspect',inputHashes:[bytes],outcome,evidenceRefs:['local:recheck'],links:[]})
+    return recordId
+  }
+  for(const outcome of ['fail','blocked']){
+    await nextCheck(outcome)
+    const held=await store.completion(id)
+    assert.deepEqual(held.satisfiedCriteria,[])
+    assert.equal(held.ready,false)
+  }
+  const passedAgain=await nextCheck('pass')
+  assert.equal((await store.completion(id)).ready,false,'a recheck needs fresh review')
+  const replacement=await store.record({...base,type:'review',operationId:randomUUID(),recordId:reviewId,reviewer:'owner',criteriaRevision:`${criterion.id}@${criterion.revision}`,artifactIds:[artifactId],checkIds:[passedAgain],inputHashes:[bytes],verdict:'pass',findings:[],independence:'owner',links:[]})
+  assert.equal((await store.completion(id)).ready,false,'old acceptance cannot transfer to a new review revision')
+  await store.record({...base,type:'acceptance',operationId:randomUUID(),recordId:randomUUID(),actor:'owner',decision:'accept',reviewId,reviewRevision:replacement.operation.recordRevision,scope:'R1-C1 only',links:[]})
+  assert.equal((await store.completion(id)).ready,true)
+  await store.record({...base,type:'artifact',operationId:randomUUID(),recordId:randomUUID(),artifactId:randomUUID(),kind:'file',relativeLocator:'src/menu.html',byteLength:7,sha256:createHash('sha256').update('changed').digest('hex'),classification:'private-project',links:[]})
+  assert.equal((await store.completion(id)).ready,false,'replaced artifact invalidates prior checks')
   assert.throws(()=>store.record({...base,type:'artifact',operationId:randomUUID(),recordId:randomUUID(),artifactId:randomUUID(),kind:'file',relativeLocator:'../escape',byteLength:0,sha256:'a'.repeat(64),classification:'private',links:[]}),/Artifact locator/)
  }finally{await store.close()}
 })

@@ -101,7 +101,7 @@ export const en = {
   'skills.loop.whenToUse':
     'When the user wants to poll for status, babysit a workflow, run recurring maintenance, or keep re-running a prompt within the current session.',
   'skills.simplify.description':
-    'Review changed code for reuse, quality, and efficiency, then fix any issues found.',
+    'Review the selected code for reuse, quality and efficiency. Apply only authorized changes that preserve behavior.',
   'skills.update-config.description':
     'Use this skill to configure the Claude Code harness via settings.json. Automated behaviors ("from now on when X", "each time X", "whenever X", "before/after X") require hooks configured in settings.json - the harness executes these, not Claude, so memory/preferences cannot fulfill them. Also use for: permissions ("allow X", "add permission", "move permission to"), env vars ("set X=Y"), hook troubleshooting, or any changes to settings.json/settings.local.json files. Examples: "allow npm commands", "add bq permission to global settings", "move permission to user settings", "set DEBUG=true", "when claude stops show X". For simple settings like theme/model, use Config tool.',
 } as const

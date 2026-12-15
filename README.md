@@ -90,6 +90,7 @@ The Windows launcher now applies the white AmirahCo logo on emerald to a dedicat
 
 Source builds include fixes beyond the published r14 Windows downloads:
 
+- Reopening Build checks the original session, current run and team Stop before starting work. Verification now checks the latest evidence, current file contents and outstanding questions across board pages. See [recovery](docs/private-prototype-recovery.md) and [local verification](docs/DEVELOPMENT.md#run-relevant-checks).
 - Tester keys pasted into provider setup select the hosted tester connection automatically. Resumed sessions use its fixed routing profile; confirmed pre-admission rate limits use the native retry countdown, while exhausted allowances and uncertain deliveries do not replay.
 - `/home` and `/menu` reopen the main menu. Startup progress uses Windows-safe characters, and Jump to bottom occupies its own row outside streamed text.
 - Saved, unactivated projects reopen in native context/PRD review. Matching-session answers can be included in the displayed context. Confirming context saves it and drafts the PRD automatically; PRD approval and Build remain separate, and Stop takes precedence during recovery.

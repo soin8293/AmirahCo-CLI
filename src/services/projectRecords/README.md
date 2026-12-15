@@ -14,8 +14,15 @@ Self-review must cover every current blocking criterion and cannot supply owner
 review or acceptance. These are evidence declarations with exact source files;
 neither an authored outcome nor a saved receipt independently proves the check ran.
 
+The submission file distinguishes a retry from a new check. New intents bind check
+identities to that file, and unchanged artifacts can reuse the latest observation
+at the time of the intent. Old, unversioned receipts retain their original identities.
+Replaying a committed submission leaves a later review in place. The writer refuses
+to append a missing observation, check or review over a newer one. See the
+[recovery guide](../../../docs/private-prototype-recovery.md#completion).
+
 `amirahcocli project-records read PROJECT_ID` and `completion PROJECT_ID` use the
-existing Linux-local owning writer. `record PROJECT_ID INPUT.json` validates the
+existing local writer. `record PROJECT_ID INPUT.json` validates the
 existing `projectRecordContract.ts` schema, current activated lead/session and
 controls, and actual artifact bytes inside the bound workspace (including symlink
 resolution). Keep the same operation UUID and exact input for an interrupted reply;

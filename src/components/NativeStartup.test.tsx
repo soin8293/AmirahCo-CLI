@@ -468,6 +468,55 @@ for(const [columns,rows] of [[100,30],[80,24],[140,40]])test(`PRD questions focu
     expect(ui.frame()).toMatch(/[›❯>]\s+Back to saved context/)
   }finally{ui.close()}
 })
+function uiActivation(input:Parameters<IntakeStore['activate']>[0],session:()=>string):NonNullable<IntakeSnapshot['activation']>{
+  return {
+    activationId:input.operationId,revision:1,commitSequence:input.expectedSequence+1,
+    planRevision:input.expectedPlanRevision,meaningHash:input.reviewedMeaningHash,
+    selectedTotal:input.selectedTotal,workspaceRoot:input.workspaceRoot,get nativeSessionId(){return session()},
+    capabilityProfileDigest:input.capabilityProfileDigest,contextPacketId:'fixture',
+    contextPacketRevision:1,contextDigest:'a'.repeat(64),status:'activated',
+  }
+}
+
+test('Escape while Build is saving leaves the activation intact without a late handoff',async()=>{
+  const {ui,storage,id}=await savedPrdUI(async()=>uiPrd(),undefined,true)
+  try{
+    await wait(()=>ui.frame().includes('Review PRD · revision 1'))
+    await chooseOption(ui,'Approve this PRD')
+    await wait(()=>ui.frame().includes('PRD approved — ready to Build'))
+    let finish:(()=>void)|undefined, readbacks=0
+    storage.activate=async input=>{
+      const saved=await storage.read(input.projectId)
+      await new Promise<void>(resolve=>{finish=resolve})
+      saved.activation=uiActivation(input,()=>{readbacks++;return input.nativeSessionId})
+      return saved
+    }
+    await chooseOption(ui,'Build this project')
+    await wait(()=>Boolean(finish))
+    ui.input.write('\x1b')
+    await wait(()=>ui.frame().includes('Review your project context'))
+    finish!()
+    await wait(()=>ui.frame().includes('Saved locally')&&!ui.frame().includes('Saving locally'))
+    expect((await storage.read(id)).activation?.status).toBe('activated')
+    expect(readbacks).toBe(0)
+    expect(ui.deliveries()).toBe(0)
+  }finally{ui.close()}
+})
+
+test('Build holds another native session without issuing a continuation',async()=>{
+  const {ui,storage}=await savedPrdUI(async()=>uiPrd(),undefined,true)
+  try{
+    await wait(()=>ui.frame().includes('Review PRD · revision 1'))
+    await chooseOption(ui,'Approve this PRD')
+    await wait(()=>ui.frame().includes('PRD approved — ready to Build'))
+    storage.activate=async input=>({...await storage.read(input.projectId),activation:uiActivation(input,()=>'other-session')})
+    await chooseOption(ui,'Build this project')
+    await wait(()=>ui.frame().includes('another session'))
+    expect(ui.deliveries()).toBe(0)
+    expect(ui.done()).toBe(false)
+  }finally{ui.close()}
+})
+
 test('saved intake creates a PRD in native review; approval and revision never start work',async()=>{
   let calls=0
   const {ui,storage,id}=await savedPrdUI(async(_snapshot:any,change:string)=>{calls++;const draft=uiPrd();if(change)draft.summary='Menu and hours after owner change';return draft})

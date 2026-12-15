@@ -32,6 +32,10 @@ Use bounded fixture limits for tests; never fill the host disk. The app continue
 
 ## Completion
 
+After an interrupted submission, retry the **same file** with its original contents. The writer returns existing receipts. If a newer check or review has overtaken an unfinished submission, reconcile the newer evidence first. For a genuinely new check after the earlier attempt is resolved, prepare a **new filename** and keep the original. A new pass needs a fresh review and acceptance even if the file contents match an older pass.
+
+Each ASK needs its own nonempty `body.correlation_id`. Only a later ANSWER with the same ID from the addressed recipient back to the producer clears that question. Verification reads successive board pages, including questions and replies beyond the first 100 events.
+
 For native result handoff use `project-records prepare PROJECT_ID submission.json`,
 fill actual artifact/evidence paths and performed outcomes, then `project-records
 submit PROJECT_ID submission.json`. Keep the generated context and original file.
@@ -44,6 +48,8 @@ self-review cannot supply owner acceptance.
 `project-records completion PROJECT_ID` reads app evidence; `project-records verify
 PROJECT_ID` also checks the current Foundry/coordination owners. These are inspection
 commands, never requests to mark a project done.
+
+Integrated verification rechecks the reviewed files under the activated workspace. It holds completion for changed or missing bytes, a newer failed check, a review missing current evidence, acceptance linked to another review or a conflicting workflow verdict. An agent cannot satisfy an owner criterion through either submission command. A recorded outcome alone cannot prove a check actually ran.
 
 The assisted November 2 one-agent fixture reached Foundry `review` with seven
 blocking criteria satisfied. Separate RESULT and owner ASK events have full-body

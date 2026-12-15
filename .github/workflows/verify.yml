@@ -21,7 +21,4 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
-      - run: bun run typecheck
-      - run: bun run build
-      - run: node --test tests/windows-updater.test.mjs
-      - run: bun test --max-concurrency=1 src/commands/start/approvedBuildAutonomy.test.ts src/skills/bundled/amirahcoQuality.test.ts src/components/NativeStartup.test.tsx
+      - run: bun run verify:workflows

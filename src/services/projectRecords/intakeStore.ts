@@ -15,7 +15,7 @@ const text=z.string().refine(value=>Buffer.byteLength(value,'utf8')<=32768,'Each
 export const intakeAnswers=z.object({idea:text.optional(),needs:text.optional(),success:text.optional(),notes:text.optional(),helpers:z.string().regex(/^[1-9]\d*$/).refine(value=>Number.isSafeInteger(Number(value))).optional(),name:text.optional(),folder:text.optional()}).strict()
 export type IntakeAnswers=z.infer<typeof intakeAnswers>
 export type IntakeSnapshot={projectId:string;sequence:number;answers:IntakeAnswers;step:number;phase:'intake'|'review'|'context_ready';stopped:boolean;projectionPending:boolean;clarification?:string;recoveryError?:string;unavailable?:boolean;error?:string;sessionIds?:string[];prd?:PrdState;prdRequest?:PrdRequest;activation?:ActivationState}
-export type CompletionEvaluation={projectId:string;ready:boolean;blockingCriteria:string[];satisfiedCriteria:string[];blockers:string[];artifactIds:string[];artifacts:{artifact_id:string;relative_locator:string;byte_length:number;sha256:string}[];checkIds:string[];reviewId?:string;acceptanceId?:string}
+export type CompletionEvaluation={projectId:string;ready:boolean;blockingCriteria:string[];satisfiedCriteria:string[];blockers:string[];artifactIds:string[];artifacts:{artifact_id:string;relative_locator:string;byte_length:number;sha256:string;created_seq:number}[];checkIds:string[];reviewIds:string[];reviewId?:string;reviewArtifactIds?:string[];acceptanceId?:string}
 const clarification=z.string().refine(value=>{try{return Buffer.byteLength(value,'utf8')<=32768&&clarificationState.safeParse(JSON.parse(value)).success}catch{return false}},'Invalid saved clarification state.')
 const mutation=z.object({projectId:z.string().uuid(),operationId:z.string().uuid(),sessionId:z.string().min(1).max(256),type:z.enum(['save','stop','resume','confirm']),expectedSequence:z.number().int().safe().nonnegative(),answers:intakeAnswers,step:z.number().int().min(1).max(12),phase:z.enum(['intake','review','context_ready']),create:z.boolean(),clarification:clarification.optional(),origin:z.enum(['owner','application']).optional()}).strict()
 export type IntakeMutation=z.infer<typeof mutation>
@@ -83,7 +83,7 @@ export class IntakeStore {
   save(input:IntakeMutation):Promise<IntakeSnapshot>{return this.request('save',mutation.parse(input),input.type!=='save')}
   prd(input:PrdMutation):Promise<IntakeSnapshot>{return this.request('prd',prdMutation.parse(input))}
   activate(input:ActivationMutation):Promise<IntakeSnapshot>{return this.request('activate',activationMutation.parse(input))}
-  record(input:ProjectRecordMutation):Promise<IntakeSnapshot>{return this.request('record',projectRecordMutation.parse(input))}
+  record(input:ProjectRecordMutation,intentSequence?:number):Promise<IntakeSnapshot & {operation:{sequence:number;identityVersion?:2}}>{return this.request('record',{input:projectRecordMutation.parse(input),intentSequence})}
   completion(projectId:string):Promise<CompletionEvaluation>{return this.request('completion',{projectId:z.string().uuid().parse(projectId)},true)}
   read(projectId:string):Promise<IntakeSnapshot>{return this.request('read',{projectId:z.string().uuid().parse(projectId)},true)}
   repair(projectId:string):Promise<IntakeSnapshot>{return this.request('repair',{projectId:z.string().uuid().parse(projectId)},true)}

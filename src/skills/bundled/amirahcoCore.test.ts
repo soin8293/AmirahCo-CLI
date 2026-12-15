@@ -1,4 +1,8 @@
 import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { workflowPathsForModule } from '../../services/projectRecords/workflowPaths.js'
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { ToolUseContext } from '../../Tool.js'
 import type { Command, PromptCommand } from '../../types/command.js'
@@ -69,6 +73,32 @@ describe('AmirahCo core skill pack', () => {
     expect(paths).not.toBeNull()
     expect(paths?.runner.endsWith('scripts\\foundry.py') || paths?.runner.endsWith('scripts/foundry.py')).toBe(true)
     expect(paths?.graph.endsWith('amirahco-project-lifecycle.json')).toBe(true)
+    expect(paths?.lifecycle.endsWith('amirahco_workflow.py')).toBe(true)
+  })
+
+  test('a partial installation cannot silently borrow a different workflow runtime', () => {
+    const parent = mkdtempSync(join(tmpdir(), 'workflow-layout-'))
+    const packaged = join(parent, 'versions', 'candidate')
+    const entry = join(packaged, 'dist', 'cli.mjs')
+    for (const base of [parent, packaged]) {
+      const root = join(base, 'vendor', 'amirahco-core-foundry')
+      for (const file of ['scripts/foundry.py', 'workflows/amirahco-project-lifecycle.json', 'scripts/amirahco_workflow.py']) {
+        if (base === packaged) expect(workflowPathsForModule(entry)).toBeNull()
+        mkdirSync(join(root, file.split('/')[0]!), { recursive: true })
+        writeFileSync(join(root, file), '')
+      }
+    }
+    expect(workflowPathsForModule(entry)?.root).toBe(join(packaged, 'vendor', 'amirahco-core-foundry'))
+  })
+
+  test('work carries recovery and question routing instructions through its registered callback', async () => {
+    registerAmirahCoCoreSkills()
+    const work = getBundledSkills().find(skill => skill.name === 'amirahco-work')
+    if (work?.type !== 'prompt') throw new Error('Missing work skill')
+    const text = JSON.stringify(await work.getPromptForCommand('', {} as ToolUseContext))
+    expect(text).toContain('body.correlation_id')
+    expect(text).toContain('project-records verify')
+    expect(text).toContain('existing teammates')
   })
 
   test('keeps prompt bodies pinned to the current reviewed hashes', () => {

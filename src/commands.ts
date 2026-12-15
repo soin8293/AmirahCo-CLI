@@ -179,7 +179,7 @@ import {
   getDynamicSkills,
 } from './skills/loadSkillsDir.js'
 import { getBundledSkills } from './skills/bundledSkills.js'
-import { conflictsWithAmirahCoProductSkill } from './skills/reservedSkills.js'
+import { conflictsWithNativeCommand } from './skills/reservedSkills.js'
 import {
   getAmirahCoCliCommandDescriptionKey,
   localize,
@@ -513,16 +513,16 @@ const loadAllCommands = memoize(async (cwd: string): Promise<Command[]> => {
   ])
 
   const requiredCoreSkills = bundledSkills.filter(command =>
-    conflictsWithAmirahCoProductSkill(command.name),
+    conflictsWithNativeCommand(command.name),
   )
   const otherBundledSkills = bundledSkills.filter(
-    command => !conflictsWithAmirahCoProductSkill(command.name),
+    command => !conflictsWithNativeCommand(command.name),
   )
   const withoutReservedCoreNames = (commands: Command[]) =>
     commands.filter(
       command =>
-        !conflictsWithAmirahCoProductSkill(command.name) &&
-        !(command.aliases ?? []).some(conflictsWithAmirahCoProductSkill),
+        !conflictsWithNativeCommand(command.name) &&
+        !(command.aliases ?? []).some(conflictsWithNativeCommand),
     )
 
   return [
@@ -562,6 +562,8 @@ export async function getCommands(cwd: string): Promise<Command[]> {
   const uniqueDynamicSkills = dynamicSkills.filter(
     s =>
       !baseCommandNames.has(s.name) &&
+      !conflictsWithNativeCommand(s.name) &&
+      !s.aliases?.some(conflictsWithNativeCommand) &&
       meetsAvailabilityRequirement(s) &&
       isCommandEnabled(s),
   )

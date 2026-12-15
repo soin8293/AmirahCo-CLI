@@ -1,6 +1,16 @@
-# Release validation, November 7, 2026
+# Release and source validation
 
-## Current r8 receiving
+## Workflow verification — December 14, 2026
+
+For a source checkout, use [the local workflow check](DEVELOPMENT.md#run-relevant-checks). It exercises the packaged lifecycle, Windows storage and recovery, original submission retries, native startup, command selection, permission controls, mocked provider and tester flows, and updater fixtures. The separate compiled catalogue check requires nine product skills without additional tool grants.
+
+The November AI/ML API timeout reproduced with an inherited synthetic OpenAI key. The fixture now clears inherited setup values and restores them afterward. The OAuth fixture navigates to the off-screen entry before asserting its selection. All 72 provider-manager tests passed with a synthetic inherited key. These fixes change test isolation and navigation only.
+
+The board fixture crosses the 100-event boundary and checks a question and an answer on the second page. The Windows evidence tests exercise old receipts, delayed writes, pass after failure, restored bytes, exact acceptance and file edits after review. The legacy case simulates an unversioned receipt through the store API. It does not open an existing user database.
+
+These checks use disposable projects. They do not establish live inference, real concurrent teams, physical installer acceptance or a published update.
+
+## Historical r8 receiving — November 7, 2026
 
 | Check | Observed result |
 |---|---|

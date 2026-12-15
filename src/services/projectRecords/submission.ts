@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto'
 import {createReadStream} from 'node:fs'
 import {readFile,writeFile,realpath,stat} from 'node:fs/promises'
-import {resolve,relative,isAbsolute,dirname} from 'node:path'
+import {resolve,relative,isAbsolute,dirname,normalize} from 'node:path'
 import {z} from 'zod'
 import type {IntakeStore,IntakeSnapshot} from './intakeStore.js'
 import type {ProjectRecordMutation} from './projectRecordContract.js'
@@ -29,6 +29,14 @@ async function scopedPath(root:string,locator:string,newFile=false){
   if(resolved.startsWith('..')||isAbsolute(resolved))throw new Error('Submission path resolves outside the activated workspace.')
   return path
 }
+export async function observeArtifact(root:string,name:string){
+  const path=await scopedPath(root,name),before=await stat(path)
+  if(!before.isFile())throw new Error('Submit regular artifact/evidence files only.')
+  const hash=createHash('sha256');for await(const chunk of createReadStream(path))hash.update(chunk)
+  const after=await stat(path)
+  if(before.size!==after.size||before.mtimeMs!==after.mtimeMs||before.ino!==after.ino||before.dev!==after.dev)throw new Error('Artifact changed while hashing; no submission was admitted.')
+  return {name,byteLength:before.size,sha256:hash.digest('hex')}
+}
 export async function prepareResultSubmission(store:IntakeStore,projectId:string,file:string){
   const snapshot=await store.read(projectId),binding=context(snapshot)
   const path=await scopedPath(snapshot.activation!.workspaceRoot,file,true)
@@ -53,42 +61,46 @@ export async function submitResult(store:IntakeStore,projectId:string,file:strin
   })
   const names=[...new Set([...input.artifacts,...input.checks.flatMap(check=>[...check.artifactPaths,...check.evidencePaths])])].sort()
   if(names.length>64)throw new Error('Submission exceeds 64 distinct artifacts/evidence files.')
-  const observations=await Promise.all(names.map(async name=>{
-    const path=await scopedPath(snapshot.activation!.workspaceRoot,name),before=await stat(path)
-    if(!before.isFile())throw new Error('Submit regular artifact/evidence files only.')
-    const hash=createHash('sha256');for await(const chunk of createReadStream(path))hash.update(chunk)
-    const after=await stat(path);if(before.size!==after.size||before.mtimeMs!==after.mtimeMs)throw new Error('Artifact changed while hashing; no submission was admitted.')
-    return {name,byteLength:before.size,sha256:hash.digest('hex')}
-  }))
-  const before=await store.completion(projectId),artifacts=new Map<string,{id:string;hash:string}>(),checkIds:string[]=[]
+  const observations=await Promise.all(names.map(name=>observeArtifact(snapshot.activation!.workspaceRoot,name)))
+  const artifacts=new Map<string,{id:string;hash:string}>(),checkIds:string[]=[]
   const base={projectId,sessionId:binding.nativeSessionId,expectedSequence:binding.intakeSequence,links:[]}
-  const write=async(value:ProjectRecordMutation)=>{
+  const write=async(value:ProjectRecordMutation,intentSequence?:number)=>{
     if(JSON.stringify(context(await store.read(projectId)))!==JSON.stringify(binding))throw new Error('Submission was fenced by a changed project/control revision. Preserve this original file.')
-    return store.record(value)
+    return store.record(value,intentSequence)
   }
   const submissionId=submissionIdentity([binding,relative(await realpath(snapshot.activation!.workspaceRoot),await realpath(path))])
   // The sole writer seals the complete original intent before any result effect.
   // A retry with changed files or edited checks conflicts with this same operation.
-  await write({...base,type:'submission_intent',operationId:submissionIdentity([submissionId,'intent']),recordId:submissionIdentity([submissionId,'intent-record']),activationId:binding.activationId,submissionId,serialized:JSON.stringify({input,observations})})
+  const {operation}=await write({...base,type:'submission_intent',operationId:submissionIdentity([submissionId,'intent']),recordId:submissionIdentity([submissionId,'intent-record']),activationId:binding.activationId,submissionId,serialized:JSON.stringify({input,observations})})
+  // Old sealed operations keep their original IDs. New attempts are distinct even
+  // when a real recheck produces the same bytes and outcome after a failure.
+  const scope=operation.identityVersion===2?submissionId:binding
+  const before=await store.completion(projectId)
+  const location=(path:string)=>process.platform==='win32'?normalize(path).toLowerCase():normalize(path)
+  const prior=new Map(before.artifacts.filter(row=>row.created_seq<operation.sequence).map(row=>[location(row.relative_locator),row]))
   for(const observed of observations){
-    const existing=before.artifacts.find(row=>row.relative_locator===observed.name&&row.sha256===observed.sha256&&row.byte_length===observed.byteLength)
-    const identity=submissionIdentity([binding,'artifact',observed])
+    const latest=prior.get(location(observed.name))
+    const existing=operation.identityVersion===2
+      ? latest?.sha256===observed.sha256&&latest.byte_length===observed.byteLength?latest:undefined
+      : before.artifacts.find(row=>row.relative_locator===observed.name&&row.sha256===observed.sha256&&row.byte_length===observed.byteLength)
+    const identity=submissionIdentity([scope,'artifact',observed])
     const id=existing?.artifact_id||identity
-    if(!existing)await write({...base,type:'artifact',operationId:submissionIdentity([identity,'observe']),recordId:submissionIdentity([identity,'record']),artifactId:id,kind:input.artifacts.includes(observed.name)?'file':'evidence',relativeLocator:observed.name,byteLength:observed.byteLength,sha256:observed.sha256,classification:'private-project'})
+    if(!existing)await write({...base,type:'artifact',operationId:submissionIdentity([identity,'observe']),recordId:submissionIdentity([identity,'record']),artifactId:id,kind:input.artifacts.includes(observed.name)?'file':'evidence',relativeLocator:observed.name,byteLength:observed.byteLength,sha256:observed.sha256,classification:'private-project'},operation.sequence)
     artifacts.set(observed.name,{id,hash:observed.sha256})
   }
   for(const [index,check] of input.checks.entries()){
     const target=targets[index]!,refs=[...new Set([...check.artifactPaths,...check.evidencePaths])].sort().map(name=>artifacts.get(name)!)
-    const identity=submissionIdentity([binding,'check',target.id,target.revision,check,refs])
-    if(!before.checkIds.includes(identity))await write({...base,type:'check',operationId:submissionIdentity([identity,'observe']),recordId:identity,criterionId:target.id,criterionRevision:target.revision,artifactIds:refs.map(ref=>ref.id),inputHashes:refs.map(ref=>ref.hash),checker:`native-session:${binding.nativeSessionId}`,method:check.method,outcome:check.outcome,evidenceRefs:check.evidencePaths})
+    const identity=submissionIdentity([scope,'check',target.id,target.revision,check,refs])
+    if(!before.checkIds.includes(identity))await write({...base,type:'check',operationId:submissionIdentity([identity,'observe']),recordId:identity,criterionId:target.id,criterionRevision:target.revision,artifactIds:refs.map(ref=>ref.id),inputHashes:refs.map(ref=>ref.hash),checker:`native-session:${binding.nativeSessionId}`,method:check.method,outcome:check.outcome,evidenceRefs:check.evidencePaths},operation.sequence)
     checkIds.push(identity)
   }
   let reviewId:string|undefined
   if(input.selfReview){
     if(!checkIds.length)throw new Error('Self-review needs performed checks in this submission.')
-    const coverage=await store.completion(projectId),refs=[...artifacts.values()],passed=coverage.satisfiedCriteria.length===coverage.blockingCriteria.length&&input.checks.every(check=>check.outcome==='pass')
+    const coverage=await store.completion(projectId),refs=[...artifacts.values()]
+    const passed=input.checks.every(check=>check.outcome==='pass')&&coverage.satisfiedCriteria.length===coverage.blockingCriteria.length
     reviewId=submissionIdentity([binding,'self-review',refs,checkIds])
-    if(coverage.reviewId!==reviewId)await write({...base,type:'review',operationId:submissionIdentity([reviewId,'observe']),recordId:reviewId,reviewer:`native-session:${binding.nativeSessionId}`,criteriaRevision:`prd:${binding.prdRevision}:${binding.meaningHash}`,artifactIds:refs.map(ref=>ref.id),checkIds,inputHashes:refs.map(ref=>ref.hash),verdict:passed?'pass':'blocked',findings:['Self-check only; final owner acceptance has not been performed.'],independence:'self_check'})
+    if(!coverage.reviewIds.includes(reviewId))await write({...base,type:'review',operationId:submissionIdentity([reviewId,'observe']),recordId:reviewId,reviewer:`native-session:${binding.nativeSessionId}`,criteriaRevision:`prd:${binding.prdRevision}:${binding.meaningHash}`,artifactIds:refs.map(ref=>ref.id),checkIds,inputHashes:refs.map(ref=>ref.hash),verdict:passed?'pass':'blocked',findings:['Self-check only; final owner acceptance has not been performed.'],independence:'self_check'},operation.sequence)
   }
   return {artifactIds:[...artifacts.values()].map(ref=>ref.id),checkIds,reviewId,completion:await store.completion(projectId)}
 }

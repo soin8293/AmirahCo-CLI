@@ -1,5 +1,15 @@
 import {expect,test} from 'bun:test'
-import {approvedBuildAutonomy} from './projectContext.js'
+import {approvedBuildAutonomy,buildHandoffHold} from './projectContext.js'
+
+test('reopen only dispatches ready obligations with an eligible actor',()=>{
+  for(const status of ['waiting','claimed','effect_pending','unknown','terminal']){
+    expect(buildHandoffHold({status,current_node:'work'},3)).toBeTruthy()
+  }
+  expect(buildHandoffHold({status:'ready',current_node:'review'},1)).toContain('owner review')
+  expect(buildHandoffHold({status:'ready',current_node:'review'},2)).toBeUndefined()
+  expect(buildHandoffHold({status:'ready',current_node:'admission'},1)).toBeTruthy()
+  for(const current_node of ['work','repair'])expect(buildHandoffHold({status:'ready',current_node},1)).toBeUndefined()
+})
 
 test.each([1,2,9,81])('approved work guidance preserves a total of %i and genuine owner boundaries',total=>{
   const guidance=approvedBuildAutonomy(total)

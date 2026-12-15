@@ -422,7 +422,10 @@ function activate(request){
     return {projectId:id,activationId:activation.id,activationRevision:activation.revision,contextPacketId:packet.id,contextPacketRevision:packet.revision,contextDigest:packetBody.packet_digest,sequence:seq}
   })
 }
-function writeProjectRecord(request){
+function artifactLocation(name){
+  return windows?path.normalize(name).toLowerCase():path.normalize(name)
+}
+function writeProjectRecord(request,intentSequence){
   const id=request.projectId,c=open(id),before=state(id)
   const original=c.prepare('SELECT * FROM operations WHERE project_id=? AND operation_id=?').get(id,request.operationId)
   if(original){if(original.request_sha256!==hash(canonical(request)))fail('CONFLICT','Operation identity reused with different input.');return JSON.parse(original.result_json)}
@@ -430,6 +433,21 @@ function writeProjectRecord(request){
   if(before.stopped&&request.type!=='incident')fail('STOPPED','Project work records are fenced while Stop is active.')
   capacity(id,Buffer.byteLength(canonical(request)),request.type==='incident')
   return transaction(id,request,({c,record,seq})=>{
+    // A delayed partial submission must not overtake a more recent result.
+    // Already committed operations returned their original receipts above.
+    if(intentSequence!==undefined){
+      if(request.type==='artifact'){
+        const location=artifactLocation(request.relativeLocator)
+        const newer=c.prepare('SELECT relative_locator FROM artifacts WHERE project_id=? AND created_seq>?').iterate(id,intentSequence)
+        for(const row of newer)if(artifactLocation(row.relative_locator)===location)fail('STALE_CONTEXT','A newer file observation exists. Preserve the original submission.')
+      }
+      if(request.type==='check'&&c.prepare(
+        "SELECT 1 FROM record_versions WHERE project_id=? AND kind='check' AND created_seq>? AND json_extract(body_json,'$.criterion_id')=? AND json_extract(body_json,'$.criterion_revision')=? LIMIT 1"
+      ).get(id,intentSequence,request.criterionId,request.criterionRevision))fail('STALE_CONTEXT','A newer check exists. Reconcile the original result before submitting again.')
+      if(request.type==='review'&&c.prepare(
+        "SELECT 1 FROM head_refs WHERE project_id=? AND head_kind='review' AND scope_id='current' AND changed_seq>?"
+      ).get(id,intentSequence))fail('STALE_CONTEXT','A newer review exists. Preserve the original submission.')
+    }
     const links=request.links||[]
     for(const link of links)if(!c.prepare('SELECT 1 FROM record_versions WHERE project_id=? AND record_id=? AND revision=?').get(id,link.id,link.revision))fail('RECORD_REF','A referenced project record does not exist.')
     let saved
@@ -464,31 +482,50 @@ function writeProjectRecord(request){
       if(!c.prepare("SELECT 1 FROM record_versions WHERE project_id=? AND record_id=? AND revision=? AND kind='incident'").get(id,request.incidentId,request.incidentRevision))fail('INCIDENT_REF','Lesson source incident is missing or stale.')
       saved=record('lesson',request.recordId,{prevention:request.prevention,status:request.status},['lesson',request.recordId],[{id:request.incidentId,revision:request.incidentRevision,relation:'learned_from'},...links])
     }else fail('METHOD','Unsupported project record operation.')
-    return {projectId:id,recordId:saved.id,recordRevision:saved.revision,sequence:seq,type:request.type}
+    return {projectId:id,recordId:saved.id,recordRevision:saved.revision,sequence:seq,type:request.type,...(request.type==='submission_intent'?{identityVersion:2}:{})}
   })
 }
 function completion(id){
   const c=open(id),snapshot=state(id),blockers=[]
   if(!snapshot.activation)blockers.push('missing current activation')
+  else if(snapshot.activation.planRevision!==snapshot.prd?.revision||snapshot.activation.meaningHash!==snapshot.prd?.meaningHash)blockers.push('activation no longer matches the approved PRD')
   if(snapshot.stopped)blockers.push('Stop is active')
   if(!snapshot.prd?.approved||snapshot.prd.stale||snapshot.prd.projectionPending||snapshot.projectionPending)blockers.push('PRD or publication is missing, stale or unverified')
   const criteria=(snapshot.prd?.records||[]).filter(row=>row.kind==='criterion'&&row.body.blocking)
   const checks=c.prepare("SELECT * FROM record_versions WHERE project_id=? AND kind='check' ORDER BY created_seq,revision").all(id).map(row=>({...row,body:JSON.parse(row.body_json)}))
-  const artifactRows=c.prepare('SELECT artifact_id,relative_locator,byte_length,sha256 FROM artifacts WHERE project_id=? ORDER BY created_seq').all(id)
+  const artifactRows=c.prepare('SELECT artifact_id,relative_locator,byte_length,sha256,created_seq FROM artifacts WHERE project_id=? ORDER BY created_seq').all(id)
   const artifacts=artifactRows.map(row=>row.artifact_id)
-  const satisfied=[],missing=[]
+  const byId=new Map(artifactRows.map(row=>[row.artifact_id,row]))
+  const location=row=>artifactLocation(row.relative_locator)
+  const latest=new Map(artifactRows.map(row=>[location(row),row]))
+  const currentInputs=body=>body.artifact_ids.length>0&&body.artifact_ids.every(id=>{
+    const artifact=byId.get(id)
+    return artifact&&latest.get(location(artifact)).artifact_id===id&&body.input_hashes.includes(artifact.sha256)
+  })
+  const satisfied=[],missing=[],requiredChecks=[]
   for(const criterion of criteria){
-    const current=checks.filter(check=>check.body.criterion_id===criterion.id&&check.body.criterion_revision===criterion.revision&&check.body.outcome==='pass'&&check.body.performed&&check.body.artifact_ids.every(artifact=>artifacts.includes(artifact))).at(-1)
-    ;(current?satisfied:missing).push(`${criterion.id}@${criterion.revision}`)
+    const current=checks.findLast(check=>check.body.criterion_id===criterion.id&&check.body.criterion_revision===criterion.revision)
+    const key=`${criterion.id}@${criterion.revision}`
+    if(current?.body.outcome==='pass'&&current.body.performed&&currentInputs(current.body)){
+      satisfied.push(key)
+      requiredChecks.push(current)
+    }else missing.push(key)
   }
   if(missing.length)blockers.push(`blocking criteria lack current performed pass evidence: ${missing.join(', ')}`)
   const review=c.prepare("SELECT r.* FROM head_refs h JOIN record_versions r USING(project_id,record_id,revision) WHERE h.project_id=? AND h.head_kind='review' AND h.scope_id='current'").get(id),reviewBody=review&&JSON.parse(review.body_json)
-  if(!review||reviewBody.verdict!=='pass')blockers.push('missing current passing review')
+  if(!review||reviewBody.verdict!=='pass'||!currentInputs(reviewBody)||requiredChecks.some(check=>
+    check.created_seq>=review.created_seq||!reviewBody.check_ids.includes(check.record_id)||
+    !check.body.artifact_ids.every(id=>reviewBody.artifact_ids.includes(id))
+  ))blockers.push('missing current passing review')
   const acceptance=c.prepare("SELECT r.* FROM head_refs h JOIN record_versions r USING(project_id,record_id,revision) WHERE h.project_id=? AND h.head_kind='acceptance' AND h.scope_id='current'").get(id),acceptanceBody=acceptance&&JSON.parse(acceptance.body_json)
-  if(!acceptance||acceptanceBody.decision!=='accept')blockers.push('missing current owner/required acceptance')
+  const accepted=review&&acceptance&&acceptanceBody.decision==='accept'&&acceptance.created_seq>review.created_seq&&c.prepare(
+    "SELECT 1 FROM record_links WHERE project_id=? AND from_id=? AND from_revision=? AND to_id=? AND to_revision=? AND relation='accepts_review'"
+  ).get(id,acceptance.record_id,acceptance.revision,review.record_id,review.revision)
+  if(!accepted)blockers.push('missing current owner/required acceptance')
   const openChanges=c.prepare("SELECT body_json FROM head_refs h JOIN record_versions r USING(project_id,record_id,revision) WHERE h.project_id=? AND h.head_kind='change'").all(id).map(row=>JSON.parse(row.body_json)).filter(body=>body.status==='proposed')
   if(openChanges.length)blockers.push('unresolved requirement changes remain')
-  return {projectId:id,ready:blockers.length===0,blockingCriteria:criteria.map(row=>`${row.id}@${row.revision}`),satisfiedCriteria:satisfied,blockers,artifactIds:artifacts,artifacts:artifactRows,checkIds:checks.map(row=>row.record_id),...(review?{reviewId:review.record_id}:{}),...(acceptance?{acceptanceId:acceptance.record_id}:{})}
+  const reviewIds=c.prepare("SELECT record_id FROM record_versions WHERE project_id=? AND kind='review' ORDER BY created_seq").all(id).map(row=>row.record_id)
+  return {projectId:id,reviewIds,ready:blockers.length===0,blockingCriteria:criteria.map(row=>`${row.id}@${row.revision}`),satisfiedCriteria:satisfied,blockers,artifactIds:artifacts,artifacts:artifactRows,checkIds:checks.map(row=>row.record_id),...(review?{reviewId:review.record_id,reviewArtifactIds:reviewBody.artifact_ids}:{}),...(acceptance?{acceptanceId:acceptance.record_id}:{})}
 }
 function repairPrd(id){
   const snapshot=state(id),c=open(id),plan=prdHead(c,id,'candidate_plan')
@@ -542,9 +579,9 @@ parentPort.on('message',message=>{
       if(workerData.fault==='activation_after_commit_exit')process.exit(98)
       result={...state(args.projectId),operation:outcome}
     }else if(method==='record'){
-      const outcome=writeProjectRecord(args)
-      if(workerData.fault==='submission_after_intent_exit'&&args.type==='submission_intent')process.exit(98)
-      result={...state(args.projectId),operation:outcome}
+      const outcome=writeProjectRecord(args.input,args.intentSequence)
+      if(workerData.fault==='submission_after_intent_exit'&&args.input.type==='submission_intent')process.exit(98)
+      result={...state(args.input.projectId),operation:outcome}
     }else if(method==='completion')result=completion(args.projectId)
     else if(method==='read')result=state(args.projectId)
     else if(method==='repair')result=repairAll(args.projectId)

@@ -3,6 +3,13 @@ import {currentClarification} from './clarification.js'
 import type {LocalJSXCommandOnDone} from '../../types/command.js'
 import {getCwd} from '../../utils/cwd.js'
 
+export function buildHandoffHold(run:{current_node:string;status:string},total:number):string|undefined{
+  if(run.status==='terminal')return `Project run reopened: ${run.current_node}. Check the saved evidence before accepting the result.`
+  if(run.status!=='ready')return `Project run reopened: ${run.current_node} (${run.status}). Check the original task before continuing. No new work was started.`
+  if(run.current_node==='review'&&total===1)return 'Your work is ready for owner review. Check the saved results. No additional agent was started.'
+  if(!['work','review','repair'].includes(run.current_node))return 'The current project step needs reconciliation. No new work was started.'
+}
+
 export function approvedBuildAutonomy(selectedTotal:number):string {
   return [
     '## Approved-work autonomy',

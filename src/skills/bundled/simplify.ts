@@ -15,7 +15,8 @@ export function registerSimplifySkill(): void {
   registerBundledSkill({
     name: 'simplify',
     description:
-      'Review scoped code for reuse, quality and efficiency; apply only authorized behavior-preserving fixes.',
+      'Review the selected code for reuse, quality and efficiency. Apply only authorized changes that preserve behavior.',
+    descriptionKey: 'skills.simplify.description',
     userInvocable: true,
     context: 'inline',
     allowedTools: [],

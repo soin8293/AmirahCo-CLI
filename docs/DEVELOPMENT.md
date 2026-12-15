@@ -33,6 +33,10 @@ App records, native sessions/tasks and Foundry coordination have separate owners
 
 ## Run relevant checks
 
+Run `bun run verify:workflows` from a Git checkout with the pinned dependencies and native Python available. This is the same entry point as [manual verification](../.github/workflows/verify.yml). It stops at the first failing group.
+
+The [runner](../scripts/verify-workflows.mjs) typechecks and builds the CLI and SDK, checks compiled commands, documentation and the skill catalogue, then runs the packaged Foundry tests, native storage and Build fixtures, updater tests and selected Bun suites. It isolates the UI and provider mocks in separate processes. The storage fixtures need a writable temporary directory. The updater tests need loopback networking. No live model or signing key is required.
+
 For a source change, select the tests that exercise its observable behavior. Common checks are:
 
 ```sh
