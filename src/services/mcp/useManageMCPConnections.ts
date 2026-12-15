@@ -488,10 +488,7 @@ export function useManageMCPConnections(
               )
             })
 
-            // TODO: This really isn't great: ideally we'd check appstate as the source of truth
-            // as to whether it was disconnected due to a disable, but appstate is stale at this
-            // point. Getting a live reference to appstate feels a little hacky, so we'll just
-            // check the disk state. We may want to refactor some of this.
+            // A disconnect can precede the app state update. Check the persisted setting.
             if (isMcpServerDisabled(client.name)) {
               logMCPDebug(
                 client.name,

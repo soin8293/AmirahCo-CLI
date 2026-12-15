@@ -1,9 +1,6 @@
 # Native Windows Build and workflow interpreter
 
-November 5, 2026. This increment extends the existing Build action, typed record
-writer and packaged Foundry driver. The emerald UI layout, native sessions/tabs,
-permissions, skill pack, schema and automatic-quality-repair setting are preserved.
-It follows native storage checkpoint `ddf78cede92be1b6838f0b8ebd41b12dd5850267`.
+The Windows build uses the project record service and packaged Foundry driver. See [project storage](windows-native-storage.md) and [Windows setup](quick-start-windows.md).
 
 ## Workspace binding
 
@@ -11,7 +8,7 @@ Windows Build requires an existing, canonical, drive-absolute directory on a fix
 local disk. POSIX, relative, UNC, missing and junction/reparse bindings are refused.
 The existing Windows handle guard holds the workspace ancestors while the writer
 is active. Linux admission retains its original behavior. No project is relocated,
-no owner store is migrated and no previously approved PRD is silently replaced.
+no project store is migrated and no previously approved PRD is silently replaced.
 
 ## Interpreter selection
 
@@ -49,9 +46,9 @@ using the core runtime's existing `closing` pattern. Windows contract tests expo
 file locks in board reads and route recovery before this fix. No Foundry schema,
 claim, event, replay or outbox policy changed.
 
-## Receiving evidence
+## Verification
 
-The full Windows receiving suite passes **45 tests, zero exclusions/skips**. The
+The full Windows integration suite passed **45 tests, zero exclusions/skips**. The
 previously excluded native artifact and prepared-result cases now execute unchanged
 behavior assertions on Windows. Escape-path fixtures use a directory junction on
 Windows, preserving the outside-workspace rejection without requiring file-symlink
@@ -59,28 +56,8 @@ privileges. The PRD fixture supplies only fields allowed for each operation.
 
 Coverage includes actual Windows Node/Python, spaces/apostrophes/metacharacters,
 invalid interpreter holds, binding/admission, original run reopening, Stop/resume,
-stale requirements, interrupted saves and bounded SQLite FULL. Python Foundry
-contracts, Linux regressions, UI/skills/permission checks, TypeScript and the compiled
-CLI/SDK gates are recorded in `windows-build-increment-2-receipt.json`.
+stale requirements, interrupted saves and bounded SQLite FULL. See [workflow verification](DEVELOPMENT.md#run-relevant-checks) for the Python, UI, permission and compilation checks.
 
 Run `bun run test:intake-storage` on the target OS. The runner compiles the owning
 record API, copies the existing packaged workflow into its disposable package
-layout, and runs native Node tests. On this development host the entrypoint was
-compiled with pinned WSL Bun and executed using actual Windows Node, with
-`AMIRAHCO_INTAKE_TEST_MODULE` set to its file URL, `NODE_PATH` pointing to the source
-node_modules, and NODE_ENV=test. No live owner database or provider call was used.
-Manual database inspection remains through AODB and each owning API/notes file.
-
-## Remaining qualification and reversal
-
-These are native Build/record/interpreter boundary tests, not physical owner UI
-acceptance or a real-provider Windows project run. A clean-machine installer,
-Python distribution delivery, update/rollback, the native launcher/desktop shortcut
-and the previously documented Koffi install-script gate remain open. Other Windows
-architectures and physical power-loss are unqualified. No automatic quality repair
-was implemented or enabled.
-
-Reversal: rebuild the preceding source checkpoint while retaining every store,
-workspace and session. It can reopen native Windows records but cannot activate
-new Windows workspaces. Do not reset, delete, replay prompts or implicitly migrate
-state to reverse this code selection.
+layout, and runs native Node tests. The tests do not exercise live providers, physical power loss or other Windows architectures. See the [release validation matrix](VALIDATION.md) for installer coverage.

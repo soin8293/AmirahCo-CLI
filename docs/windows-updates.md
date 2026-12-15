@@ -1,33 +1,15 @@
 # Windows updates
 
-## Update delivery status — November 7, 2026
-
-The r8 Windows installer now contains the public signing key and active production feed. The signed ZIP and checksums are served directly from `https://www.amirahco.us/cli-updates/`; the [maintainer runbook](UPDATE-RELEASE-RUNBOOK.md) defines subsequent releases and key custody. All 18 release-signing/updater tests pass. Older r6 builds without trust still require one manual r8 install-over. Real HTTPS signature/hash/size checks passed, with all 149 existing website file hashes preserved. Separate-device physical acceptance remains a gate; the historical r5 receiving notes below remain retained evidence.
-
-Actual installed r7 → r8 production receiving also passed: download/approval, real staged-process interruption, original-digest restart recovery, both isolated shortcut switches, native version/current-feed checks and unchanged stopped intake/history/work. The CLI/UI bundle and emerald icon remain byte-identical. This used fixture-only installation and profile paths, without inference or router/grant changes.
-
-## Historical r5 receiving — native update flow packaged
-
-November 7, 2026. The new unpublished r5 EXE/ZIP include the native update picker, verified download/approval and next-safe-launch recovery flow. The emerald installer/shortcut icon and existing native Matrix Elric, logo, globe, information table, scrolling/history, tabs and recovery UI remain. Current artifacts: AmirahCoCLI-Pilot-1.0.0-r5-Windows-x64.exe, matching ZIP and SHA256SUMS-r5.txt under releases/windows-pilot-20261106. r1–r4 remain preserved; r4 is now historical.
-
-Receiving passed: actual r4-to-r5 fixture installation; deliberate termination during extraction followed by successful retry; old version and shortcut hashes unchanged until commit; both final emerald shortcut/icon bindings; installed native version/update command; 17 recovery cases run against the installed updater module; exact manifest/source identities. All 10,641 prior payload paths remain, with four updater additions and four expected changed files. The stopped native intake reopens at the same question with unchanged answers and database bytes; the explicitly synthetic history fixture and unfinished work file also retain their bytes. The mutation acknowledgement was kept separate from the durable reopened snapshot.
-
-The initial receiving attempt exposed an inherited PowerShell 7 module path in a Node-launched Windows PowerShell child. It held at hash verification before extraction. The corrected r5 bootstrap and updater use child-local built-in module paths; hash checks remain. The regression, remedy and retained initial candidate are recorded in AC-CLI-046 and evidence/r5-initial-receiving. Unchanged native UI evidence (38 tests / 507 assertions) remains applicable; the remedy build passes CLI/SDK guards without a UI rewrite.
-
-No publication, route activation, provider request, allowance renewal, automatic repair or owner-session restart occurred. The installer is unsigned and its live update feed/production keys remain unconfigured. Local fixture receiving does not qualify a complete production HTTPS signed-package rollout, fresh-device UI/reopen acceptance, unusually deep paths or automatic full-UI rollback. Those remain release gates.
-
-The r5 receipt is retained in the maintainer's private release evidence. The public [validation record](VALIDATION.md) summarizes its scope and the current r8 receiving. This historical packaging increment does not rewrite frozen baseline v1 or close unrelated AMR/Done/Q gates.
-
-Status: implemented locally, unpublished. The native CLI and SDK build include the new flow. The retained r4 EXE/ZIP are unchanged historical candidates and do not contain this increment. No feed, signing identity or public download has been activated.
+The [r14 Windows pilot](quick-start-windows.md) includes the public verification key and signed update feed. Earlier r6 installations need a manual upgrade to r14 to enable this channel. The installer itself is unsigned.
 
 ## User flow
 
 - `amirahcocli update` checks the AmirahCo release channel. It never installs or delegates to npm, a system package manager or an older distribution service.
 - `/update` opens the existing native arrow-key selection UI. Review the version, numeric release number and notes. **Later** is the safe default. **Install update on next safe launch** downloads and verifies the package, records approval, and returns to the current session.
 - Close sessions normally. A fresh no-argument Windows launch reconciles the approved update before opening the native UI. Observable live sessions hold installation. Explicit resume/print/local management invocations do not apply an update. Native session recovery, saved Stop state and unfinished project work retain their existing rules.
-- Startup loading feedback remains active while installation is attempted. A failed update keeps the current version available. There is no forced restart, prompt replay, new agent, provider request, allowance renewal or automatic project repair.
+- Startup loading feedback remains active while installation is attempted. A failed update keeps the current version available. Updates do not restart active sessions or resubmit prompts.
 
-The current policy has no feed or trusted keys. The command truthfully reports that the pilot channel is not ready; it does not silently use an older updater. Source checkouts containing `.git` never update themselves through this installer path.
+Source checkouts containing `.git` never update themselves through this installer path.
 
 ## Release contract
 
@@ -55,7 +37,7 @@ The HTTPS feed returns `{keyId, payload, signature}`. `payload` is base64 of the
 
 This is a format example, not a configured endpoint or a valid signed release. The package URL must share the feed's origin; redirects, credentials in URLs, incompatible schemas/platforms, expired new offers, stale sequences, conflicting content at a sequence, unknown keys and invalid signatures are rejected. Runtime version and installer directory are separate, explicit fields. Numeric sequence orders revisions even when two packages display the same runtime version.
 
-The ZIP uses the existing pilot package layout: exactly `payload.zip`, `install.ps1`, `install.cmd`, `README.txt`. Its signed hash/size bind the whole archive. The receiving installer must accept explicit InstallRoot/DesktopPath/StartMenuPath/ReceiptPath and return the existing installed receipt. The new app's policy must match the approved product, channel, platform, sequence and state schema, preserve the feed, and retain a trusted verification key. This first increment does not change the state schema or move profiles.
+The r14 updater requires exactly `payload.zip`, `install.ps1`, `install.cmd`, `README.txt`. Its signed hash/size bind the whole archive. The installer must accept explicit InstallRoot/DesktopPath/StartMenuPath/ReceiptPath and return the existing installed receipt. The new app's policy must match the approved product, channel, platform, sequence and state schema, preserve the feed, and retain a trusted verification key. The r18 candidate includes the license notices inside `README.txt` to preserve this layout. See [archive compatibility](UPDATE-RELEASE-RUNBOOK.md#package-compatibility) before using a standalone installer ZIP for delivery.
 
 Automatic checks run outside the model loop, with a five-second metadata timeout, five-minute cache/retry suppression shared across launches and a 30-minute in-session interval. Explicit review bypasses that cache. Metadata is bounded to 100 KB, signed payload text to 64 KB, archive download to its signed size (maximum 600 MiB) and declared unpacked size to 3 GiB. File hashing streams rather than loading the package into memory. Admission reserves declared compressed/unpacked space plus 64 MiB; actual filesystem failures still hold safely.
 
@@ -71,10 +53,6 @@ Installation has two passes. Stage invokes the existing installer with preview s
 
 The bootstrap honors a committed selection without replaying a conversation. No live SQLite file is copied, no schema migration is performed, and no Stop, requirement change or credential state is rolled back. There is no automatic downgrade after a later UI/runtime fault. Retained binaries and existing native recovery provide an operator fallback subject to state compatibility.
 
-## Verification and remaining gates
+## Verification
 
-Local receiving covers 16 signature/download/storage/session/crash/cache cases; actual process termination is used at download, ready, installation, staged files, shortcut commit and selection boundaries. Native tests cover the arrow picker, explicit approval/Later, legacy routing and retained startup/artwork/Stop/save behavior. A small real PowerShell adapter fixture verifies extraction, preview destinations and repeated shortcut commits. That fixture is not a production-package or fresh-device update test.
-
-The CLI/SDK build and TypeScript check are separate recorded checks. Receipts live in the existing Windows release evidence directory. The existing r4 installers, owner Desktop/Start menu, profiles, open test session, router and partner grants remain unchanged.
-
-Before enabling distribution: choose and provision the approved origin and signing identity, package the updater with matching policy, qualify the complete signed production ZIP and both real shortcut destinations on another Windows device, and obtain physical native UI/reopen acceptance. Windows Authenticode signing, unusually deep installation paths and a full UI health/rollback exercise remain separate release gates. This increment does not publish, deploy or enable them.
+Tests cover signature validation, interrupted downloads, staged installation, shortcut changes and recovery. See [validation](VALIDATION.md) for results and the [release runbook](UPDATE-RELEASE-RUNBOOK.md) for signing and delivery.

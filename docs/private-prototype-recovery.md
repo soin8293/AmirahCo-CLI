@@ -1,6 +1,6 @@
-# Private prototype recovery
+# Recovering interrupted projects
 
-Use the native AMIRAHCO CLI project picker first. Reopen the saved project; never create a replacement project, prompt, task, UUID, agent or paid allowance merely because a reply was lost.
+Choose **Open saved project** to continue existing work. If a reply is lost, check whether the action completed before submitting another request.
 
 ## Activation or admission interruption
 
@@ -51,12 +51,6 @@ commands, never requests to mark a project done.
 
 Integrated verification rechecks the reviewed files under the activated workspace. It holds completion for changed or missing bytes, a newer failed check, a review missing current evidence, acceptance linked to another review or a conflicting workflow verdict. An agent cannot satisfy an owner criterion through either submission command. A recorded outcome alone cannot prove a check actually ran.
 
-The assisted November 2 one-agent fixture reached Foundry `review` with seven
-blocking criteria satisfied. Separate RESULT and owner ASK events have full-body
-readback and observed original-effect receipts. Owner acceptance is deliberately
-absent. Its native session is idle at that decision; do not renew its submitted
-work claim or create a reviewer under the author's identity. A closing-code-fence
-continuation bug found during this run is covered by unit and native query-loop
-regressions; live physical acceptance of the rebuilt fix remains separate.
+In an [assisted one-agent test](live-one-agent-20261102.json), seven criteria passed and the workflow reached review. The outstanding question and missing user approval prevented completion.
 
 Run the integrated completion evaluator only after the Foundry run reaches `complete`. Done remains refused for stale PRD/publications, missing current artifact/check/review/acceptance records, proposed changes, waits, pending ASKs, active claims, undelivered outbox entries, uncertain attempts, unresolved schedules or incomplete route adoption.

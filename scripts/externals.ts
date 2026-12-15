@@ -55,9 +55,7 @@ export const SDK_ONLY_EXTERNALS: string[] = [
   '@modelcontextprotocol/sdk',
 ]
 
-// Optional runtime packages: dynamically imported only when a provider/feature
-// needs them, and NOT listed in package.json `dependencies`, so a default
-// `npm install -g @amirahco/cli` stays small and warning-free.
+// Load optional provider packages on demand to keep the base dependency set small.
 //
 // Two shapes (see RUNTIME_INDIRECTION_ONLY_EXTERNALS below):
 //   - Most stay external in both bundles (in COMMON_EXTERNALS) so esbuild never

@@ -14,8 +14,10 @@ Get-FileHash "$env:USERPROFILE\Downloads\AmirahCoCLI-Pilot-1.0.1-r14-Windows-x64
 
 Compare the hash with the EXE entry in `SHA256SUMS.txt`. If your download folder differs, use its actual path. If the values differ, obtain a fresh download before running it.
 
-4. Run the EXE. Installation creates **AmirahCo CLI Pilot** shortcuts on the Desktop and in the Start menu.
+4. Run the EXE and confirm installation. In r14, a blank PowerShell window can appear during extraction and verification. Wait for setup to report success or an error before retrying. Installation creates **AmirahCo CLI Pilot** shortcuts on the Desktop and in the Start menu.
 5. Open either shortcut. Loading feedback appears before the native menu.
+
+The [graphical installer preview](SCREENSHOTS.md#windows-setup) shows the wizard from the r18 test build. The r14 download uses PowerShell.
 
 The installer is unsigned. If your organization's device policy blocks it, contact its administrator. This release does not include an ARM64 installer or qualified macOS installer.
 

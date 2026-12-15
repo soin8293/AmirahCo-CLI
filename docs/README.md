@@ -1,11 +1,12 @@
 # Documentation
 
-AmirahCo CLI r8 is a public Windows x64 tester prototype. Start with the guide for the job you want to do.
+Start here for the r14 Windows x64 pilot. For source builds, see [architecture and design decisions](ARCHITECTURE.md).
 
 ## Use the app
 
 | Goal | Guide |
 |---|---|
+| Preview Windows setup and the terminal | [Screenshot tour](SCREENSHOTS.md) |
 | Install the Windows EXE or ZIP | [Windows setup](quick-start-windows.md) |
 | Start without developer tools | [First-time setup](non-technical-setup.md) |
 | Turn an idea into a reviewed project | [First project](FIRST-PROJECT.md) |
@@ -28,6 +29,6 @@ AmirahCo CLI r8 is a public Windows x64 tester prototype. Start with the guide f
 | Inspect recovery contracts | [Project recovery reference](private-prototype-recovery.md) |
 | Check what is implemented and verified | [Capabilities](CAPABILITIES.md), [validation](VALIDATION.md), [public PRD](PRD.md) |
 
-[Release history](../CHANGELOG.md) retains the inherited changelog and records the r8 changes. [Release notes](RELEASE-NOTES-1.0.1.md) describe the published tester package.
+[Release history](../CHANGELOG.md) covers AmirahCo releases and earlier upstream changes. [Release notes](RELEASE-NOTES-1.0.1.md) describe the published tester package.
 
-Read [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project and [SECURITY.md](../SECURITY.md) before reporting sensitive information. Windows storage, Build, launcher and older update documents retain their increment history. Use the current setup guides above for installation; dated receiving notes are evidence for their stated version, not a blanket support claim.
+Read [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project and [SECURITY.md](../SECURITY.md) before reporting sensitive information. Dated engineering notes describe the version tested. Use the setup guides above for current downloads.

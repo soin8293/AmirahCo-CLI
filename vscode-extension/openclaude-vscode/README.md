@@ -29,7 +29,7 @@ A practical VS Code companion for AmirahCo CLI with a project-aware **Control Ce
 ## Requirements
 
 - VS Code `1.95+`
-- `amirahcocli` available in your terminal PATH (`npm install -g @amirahco/cli@latest`)
+- `amirahcocli` available in your terminal PATH (see [Windows setup](../../docs/quick-start-windows.md)). If you use the Windows installer, add the folder containing `amirahcocli.cmd` to PATH and restart VS Code.
 
 ## Commands
 
@@ -83,4 +83,3 @@ To package (optional):
 ```bash
 npm run package
 ```
-

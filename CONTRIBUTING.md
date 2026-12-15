@@ -33,6 +33,22 @@ node --test tests/windows-updater.test.mjs
 
 The repository contains a manual Ubuntu/Windows verification workflow. GitHub Actions is currently disabled; no automatic PR checks or third-party review service are promised. Local results do not establish another-device or live-provider acceptance. State exactly what you tested and what remains unverified. See [development](docs/DEVELOPMENT.md) for entry points and [validation](docs/VALIDATION.md) for recorded release checks.
 
+## Commit messages
+
+Write for someone reviewing the change without access to the original conversation. Use an imperative summary and a scope where it helps. Explain the reason, observable impact and relevant tests in the body.
+
+- `fix(workflows): restore interrupted builds without duplicate submissions`
+- `test(windows): verify installation in paths containing spaces`
+- `docs(setup): clarify provider configuration`
+
+Keep private discussions, account details, local paths and personal context out of commits, comments and pull requests. Explain technical constraints directly. Link public documentation when readers need more context.
+
+Check a proposed subject locally before committing. This optional check reviews only the supplied message and leaves Git history and hooks untouched.
+
+```sh
+node scripts/check-release-docs.mjs --message "docs(setup): clarify provider configuration"
+```
+
 ## Pull requests
 
 Explain the concrete problem, resulting user behavior, changed interfaces and relevant validation. Include a small reproduction or behavioral regression check when appropriate. Address maintainer feedback, preserve dirty user work and avoid unrelated rewrites or formatting churn. A code-quality suggestion does not authorize weakening security or removing requested features.

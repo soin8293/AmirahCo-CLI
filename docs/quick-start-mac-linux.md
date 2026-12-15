@@ -17,7 +17,7 @@ node bin/amirahcocli --version
 node bin/amirahcocli
 ```
 
-The version command prints `1.0.1 (AmirahCo CLI)` for the current r8 source. The final command opens the native interface. Choose **Add API key** or use `/provider` to configure your own provider.
+The version command prints `1.0.1 (AmirahCo CLI)`. The final command opens the native interface. Choose **Add API key** or use `/provider` to configure your own provider.
 
 Use Linux-local storage for project records. A mounted Windows or cloud directory is not an interchangeable state store. See [development](DEVELOPMENT.md) and the [storage reference](windows-native-storage.md) before changing state roots.
 

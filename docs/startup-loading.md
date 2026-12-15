@@ -31,7 +31,4 @@ node --test bin/startup-loading.test.mjs bin/startup-connection.test.mjs
 bun test src/utils/startupLoading.test.ts src/entrypoints/cli.test.ts
 ```
 
-The outer workspace's `work/launch-reliability-20261102/` contains the real PTY,
-Windows argument and shell-fixture receiving checks. Their real startup record
-distinguishes bar visibility, animation, native artwork handoff and menu readiness.
-Backend output cannot certify the user's terminal pane is visually painted.
+Check that the progress bar appears, animates and gives way to the artwork and interactive menu. Verify this in a visible terminal as well as in automated tests.

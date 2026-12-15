@@ -86,7 +86,7 @@ export function getMcpDisplayName(
  * @returns The display name without server prefix and (MCP) suffix
  */
 export function extractMcpToolDisplayName(userFacingName: string): string {
-  // This is really ugly but our current Tool type doesn't make it easy to have different display names for different purposes.
+  // The tool type shares one display name across contexts. Normalize it for the UI.
 
   // First, remove the (MCP) suffix if present
   let withoutSuffix = userFacingName.replace(/\s*\(MCP\)\s*$/, '')

@@ -4,19 +4,7 @@
 
 r14 is public: [Windows EXE, ZIP and checksums](https://github.com/soin8293/AmirahCo-CLI/releases/tag/v1.0.1-pilot.14). The existing pilot feed now offers sequence 14 using the same Ed25519 trust identity and state schema as r8. The same-origin r14 ZIP was fully downloaded and matched its signed size/hash before the feed was published. GitHub asset downloads were also verified in full.
 
-The Hosting release preserves all 152 prior paths except the intended feed replacement and adds only the immutable r14 ZIP and versioned checksums; all existing site configuration is unchanged. Prior releases/packages remain available. No account allowances, router services, billing or active sessions were changed.
-
-Run `/update`, review the offer, choose **Install update on next safe launch**, then close normally and reopen. The updater does not force a running session to restart. r6 and other unconfigured clients need one manual r14 install-over. The installer remains unsigned by Authenticode. Next package changes must use a sequence above 14; do not replace r14 bytes.
-
-The signer remains protected outside Git and packages; an encrypted restricted backup is retained outside application cache. Fresh-device and physical owner UI acceptance remain separate.
-
-## Bootstrap history — November 7, 2026
-
-November 7, 2026: the r8 installer bundles the public Ed25519 verification key and production feed `https://www.amirahco.us/cli-updates/pilot/windows-x64.json`. Its signed ZIP is served directly from `/cli-updates/packages/` on the same origin. The prior r6 candidate has `feed: null` and no trusted keys and needs one manual r8 install-over. r7 is the isolated receiving predecessor, not a public tester release.
-
-The existing Firebase Spark plan rejected a standalone EXE preview before publication. The fresh ZIP-only candidate preserves all 149 pre-existing hosted file hashes and existing sign-in/configuration. Its ZIP is the original supported installer/update format, not a renamed executable; extract and run `install.cmd`. The EXE is rebuilt locally for separate distribution. No billing upgrade, provider/router change or allowance renewal was performed. Full physical receiving on another Windows computer remains separate.
-
-Capacity: the current free Hosting plan has a project-wide 10 GB/month transfer allowance shared by live and preview downloads and the rest of the website. At 231,947,384 bytes per r8 ZIP, that is roughly forty full downloads before accounting for existing traffic, not forty verified downloads remaining. Google may disable the project's sites after the free quota/grace period is exhausted. Check actual Hosting usage before each invitation batch; CDN cache hits also count. Keep the feed small and move bulk distribution to an approved suitable host or separately approve capacity before a larger rollout. Do not silently enable paid billing. [Firebase Hosting quotas](https://firebase.google.com/docs/hosting/usage-quotas-pricing).
+Run `/update`, review the offer, choose **Install update on next safe launch**, then close normally and reopen. The updater does not force a running session to restart. r6 and other unconfigured clients need one manual r14 install-over. The installer remains unsigned by Authenticode. Next package changes must use a sequence above all previously allocated sequences; do not replace r14 bytes.
 
 Before distributing the first update-enabled installer, provision a stable direct HTTPS origin and an Ed25519 signing identity, then bundle **only the public key and feed URL** in `assets/update-policy.json`. Keep the private signing key outside Git, app packages and the website, with restricted access and a recoverable protected backup. A signed update manifest is separate from Windows Authenticode signing of the installer.
 
@@ -28,6 +16,14 @@ https://www.amirahco.us/cli-updates/packages/<immutable-release>.zip
 ```
 
 Both serve bytes directly from the same origin, without redirects, account cookies or an HTML fallback. GitHub remains the source and a separate release location; its redirected release-asset URLs cannot be used as this updater's package transport. Never distribute a private repository token to clients. A scoped Hosting version can atomically expose the already-uploaded package and its feed together; subsequent feed-only releases must retain prior immutable package paths.
+
+## Package compatibility
+
+The published r14 updater expects exactly four entries. The r17 candidate added a separate license file and failed [archive inspection](../packaging/windows/inspect-update.ps1). Do not distribute r17 through this channel.
+
+Starting with r18, the installer ZIP includes the complete license notices in `README.txt` alongside `payload.zip`, `install.ps1` and `install.cmd`. The EXE keeps a separate embedded license resource. The build checks compatibility before generating checksums.
+
+Use [the previous-release test](../packaging/windows/README.md#clean-installation-with-spaces) before signing. It checks installation and shortcut selection locally. Verify signed delivery separately.
 
 ## Prepare each release
 
@@ -53,11 +49,11 @@ node packaging/windows/prepare-update.mjs C:/release/private-release-config.json
 node --test tests/windows-update-release.test.mjs tests/windows-updater.test.mjs
 ```
 
-The tool inspects the nested ZIP layout and package identity, bounds unpacked sizes, hashes the actual archive, signs it, and exercises the shipped verifier offline against the installed trust policy. It refuses unconfigured/mismatched trust, non-increasing sequence, wrong signer, expired offer or another package origin. Existing output is never overwritten. It uploads nothing and generates no production key. It does not replace the installer's per-file verification, code review, real package receiving or another-device acceptance.
+The tool inspects the nested ZIP layout and package identity, bounds unpacked sizes, hashes the actual archive, signs it, and exercises the shipped verifier offline against the installed trust policy. It refuses unconfigured/mismatched trust, non-increasing sequence, wrong signer, expired offer or another package origin. Existing output is never overwritten. It uploads nothing and generates no production key. It does not replace the installer's per-file verification, code review, an installed upgrade test or another-device acceptance.
 
-The production signer uses `privateKeyDpapi` instead of `privateKey`, pointing to the owner-local protected file. The tool opens it only in a captured child-process pipe and clears the plaintext buffer after importing it. Windows DPAPI CurrentUser and owner/SYSTEM-only directory ACLs protect the stored key; its ciphertext is outside Git, packages and Hosting. Preserve its Windows user/profile recovery material securely: copying the DPAPI file alone to another computer is not a portable signing backup. Do not regenerate an identity over the existing file. A future portable backup or key migration needs a protected, owner-approved recovery procedure.
+Windows signing supports `privateKeyDpapi` instead of `privateKey`, pointing to the protected file on the signing machine. The tool opens it only in a captured child-process pipe and clears the plaintext buffer after importing it. Windows DPAPI CurrentUser and owner/SYSTEM-only directory ACLs protect the stored key; its ciphertext is outside Git, packages and Hosting. Preserve its Windows user/profile recovery material securely: copying the DPAPI file alone to another computer is not a portable signing backup. Do not regenerate an identity over the existing file. A future portable backup or key migration needs a protected, reviewed recovery procedure.
 
-4. Qualify the exact signed package on an isolated installed Windows copy: offer → Later → approve → close normally → fresh launch → version/shortcuts → reopen the same saved work. Exercise interrupted download/install, offline and invalid-signature rejection. Retain receipts. Do not use an owner's active project as a destructive fault fixture.
+4. Qualify the exact signed package on an isolated installed Windows copy: offer → Later → approve → close normally → fresh launch → version/shortcuts → reopen the same saved work. Exercise interrupted download/install, offline and invalid-signature rejection. Retain receipts. Do not use an active project as a destructive fault fixture.
 5. After publication approval, upload the immutable ZIP **first**; verify direct HTTPS status, exact size/hash and no redirects. Replace the small signed feed **last**, atomically. Feed metadata should revalidate (`Cache-Control: no-cache`); immutable versioned packages may be cached. Read back exact feed bytes and run an actual installed-client check before announcing availability. Keep the previous installer and evidence available.
 6. Publish GitHub release notes with version, changes, Windows requirements, checksums and manual installer link. A message to users can link to that release and say: “Open AmirahCo CLI and run /update. Choose Install update on next safe launch, then close and reopen normally.” Sending announcements remains a separate action.
 

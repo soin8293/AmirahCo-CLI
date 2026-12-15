@@ -255,8 +255,7 @@ const PTL_RETRY_MARKER = '[earlier conversation truncated for compaction retry]'
  * itself hits prompt-too-long, the user is otherwise stuck. Dropping the
  * oldest context is lossy but unblocks them. The reactive-compact path
  * (compactMessages.ts) has the proper retry loop that peels from the tail;
- * this helper is the dumb-but-safe fallback for the proactive/manual path
- * that wasn't migrated in bfdb472f's unification.
+ * this conservative fallback handles proactive and manual compaction.
  */
 export function truncateHeadForPTLRetry(
   messages: Message[],

@@ -1,5 +1,21 @@
 # Release and source validation
 
+## Windows release matrix
+
+| Build | Distribution | Verification |
+|---|---|---|
+| r14 | [Public pilot](quick-start-windows.md) | EXE, ZIP and checksums published. The installer launches PowerShell without a progress indicator. The signed feed and the unsigned EXE use different verification mechanisms. |
+| r17 | Local wizard candidate built from `d218275` | 30 clean-install checks, 40 upgrade checks from r14 and 40 from r16 passed. Wizard suites passed 44 behavior and 31 installation checks. |
+| r18 | Local wizard candidate | 54 wizard behavior checks and 31 installation checks passed with a fixture package. The full candidate passed 32 clean installation and reinstall checks, including shortcut launch and license parity. |
+| r20 | Local project recovery candidate | 48 Windows checks passed, including the r14 update path, shortcut launches and preservation of unfinished work. A simulated expired key produced an explanation that survived a restart. Reopening sent no requests. |
+| r21 | Local terminal color candidate | 32 Windows install and reinstall checks passed. Six themes distinguish errors, warnings, guidance, success and body text. Native tests verified all five review actions at 80×24, 100×26 and 110×32. See the [simulated failure and successful retry](SCREENSHOTS.md#recovering-a-draft). |
+
+The packaged r18 wizard also completed installation in an isolated folder with both shortcut options and automatic launch disabled. The verification suite exercised animation, logo rendering, progress updates, interrupted installation, retry, and both launch choices. The 22 startup and updater tests passed on native Windows. This is a same-machine test.
+
+The r17 ZIP failed the [r14 archive check](UPDATE-RELEASE-RUNBOOK.md#package-compatibility). With r18, the installed r14 update adapter staged the actual ZIP, preserved active shortcuts during staging and switched both isolated shortcuts to the new launcher during commit. The unfinished-work fixture remained unchanged. This test used local package bytes, without publishing a signed offer or performing a production download.
+
+These results apply to the named binaries. A separate-device walkthrough, live provider access and sustained team recovery require additional testing.
+
 ## Workflow verification — December 14, 2026
 
 For a source checkout, use [the local workflow check](DEVELOPMENT.md#run-relevant-checks). It exercises the packaged lifecycle, Windows storage and recovery, original submission retries, native startup, command selection, permission controls, mocked provider and tester flows, and updater fixtures. The separate compiled catalogue check requires nine product skills without additional tool grants.
@@ -10,27 +26,30 @@ The board fixture crosses the 100-event boundary and checks a question and an an
 
 These checks use disposable projects. They do not establish live inference, real concurrent teams, physical installer acceptance or a published update.
 
-## Historical r8 receiving — November 7, 2026
+## Assisted project test
+
+The [one-agent walkthrough](live-one-agent-20261102.json) reached review after manual intervention. Missing acceptance blocked completion. The test does not establish unattended project delivery.
+
+## Historical r8 verification — November 7, 2026
 
 | Check | Observed result |
 |---|---|
-| Repository protections | Secret scanning and push protection enabled by GitHub API/readback; scanner-generated synthetic-fixture alert reviewed/resolved as used in tests; open-alert readback empty; seven badge endpoints render correctly. Push-blocking challenge and scan-history completion are not claimed; see [Security](../SECURITY.md#repository-protections) |
-| Clean installation with spaces | Published r8 EXE/ZIP checksums and installer contents match; 30 receiving checks pass across spaced extraction/install/profile/project/shortcut paths, both shortcut command lines, native version/help, icon bindings and install-over with an unchanged unfinished-work sentinel |
+| Repository protections | GitHub reported secret scanning and push protection enabled on November 7, 2026. See [Security](../SECURITY.md#repository-protections). |
+| Clean installation with spaces | Published r8 EXE/ZIP checksums and installer contents match; 30 installation checks pass across spaced extraction/install/profile/project/shortcut paths, both shortcut command lines, native version/help, icon bindings and install-over with an unchanged unfinished-work sentinel |
 | Public GitHub release | Repository public; r8 is a published prerelease; anonymous EXE/ZIP checks pass and all six asset digests match prepared files |
 | Signed production update | Feed signature, exact bytes, full ZIP size/hash and direct same-origin HTTPS verified |
 | Actual installed upgrade | Packaged r7 client approved the production r8 download without early installation; actual staged-process crash followed by same-digest restart recovery and both fixture shortcut switches |
 | State and branding preservation | Stopped intake reopens at question 3; database/history/work hashes match; CLI/UI and emerald icon bytes unchanged |
 | Native commands | Installed r8 reports `1.0.1 (AmirahCo CLI)` and `AmirahCo CLI is up to date.` |
 | Updater/signing regression suite | 18 tests passed, including the protected-key signing fixture and existing recovery cases |
-| Public website preservation | All 149 prior hosted file hashes retained; no grant, router, sign-in or allowance changes included |
 
-Run `node --test tests/windows-updater.test.mjs tests/windows-update-release.test.mjs` for the source fixtures. That suite is separate from the recorded real production-package receiving. GitHub Actions remains disabled; these are not claims of a green automated CI run.
+Run `node --test tests/windows-updater.test.mjs tests/windows-update-release.test.mjs` for the source fixtures. That suite is separate from the published package tests. These results come from local verification.
 
-The maintainer retains exact release receipts and private fixture paths. Public artifacts and `SHA256SUMS.txt` let you check the released file identities without exposing project stores. The installed recovery test used the same computer and isolated shortcuts, not a fresh Windows device.
+Compare the published files against `SHA256SUMS.txt`. The installation tests used isolated shortcuts on one computer.
 
-Repeat the path test with `tests/windows-clean-install.ps1`, as described in the [Windows packaging guide](../packaging/windows/README.md#clean-installation-with-spaces). A separate native PTY smoke check reached the first-run theme screen and confirmed Down changes the selection in an isolated spaced profile/project directory. This does not qualify the complete authenticated project flow, physical desktop shortcut interaction or a second Windows device. No inference, allowance changes, router changes or package rebuild was needed.
+Repeat the path test with `tests/windows-clean-install.ps1`, as described in the [Windows packaging guide](../packaging/windows/README.md#clean-installation-with-spaces). A separate terminal test reached the first-run theme screen and confirmed Down changes the selection in an isolated spaced profile/project directory. This does not qualify the complete authenticated project flow, physical desktop shortcut interaction or a second Windows device. The test ran offline.
 
-## Earlier r6 source and package receiving
+## Earlier r6 source and package tests
 
 These are bounded source, package and fixture checks. They do not establish universally unattended project completion or owner acceptance on a separate computer.
 
@@ -51,7 +70,7 @@ The installed-updater fixture run initially encountered a sandbox-only `EPERM` o
 
 An existing isolated router fixture run also reported 75 passing access-control/identity/admission/SSE tests with network disabled, no provider credentials and no production volumes. This is not a current capacity check or real partner inference test.
 
-## Not claimed by this receiving
+## Limits of the earlier tests
 
 - Another-device installation, visible onboarding, real provider setup and delivered-project usability acceptance.
 - New or renewed tester grants, an active partner pool, partner-credit availability or inference throughput.
@@ -61,22 +80,16 @@ An existing isolated router fixture run also reported 75 passing access-control/
 
 See [release checklist](RELEASE-CHECKLIST.md), [capability boundaries](CAPABILITIES.md) and the release asset checksums.
 
-## Documentation review
+## Documentation checks
 
-The public guides were compared with the owner's released [Workflow Creator](https://github.com/soin8293/workflow-creator), [Context Keeper](https://github.com/soin8293/context-keeper) and [memory_Db](https://github.com/soin8293/memory_Db) documentation. The comparison covered install requirements, an actual-use example, invocation details, data/recovery guidance, contributor entry points and evidence limits.
+Run `node scripts/check-release-docs.mjs --self-test` and `node scripts/check-release-docs.mjs`. These checks cover local links, headings, release references, setup commands, bundled skills and runtime pins. They do not fetch external URLs.
 
-The review corrected unpublished package commands and upstream clone instructions, added a documentation index and first-project/skill/recovery/privacy/development guides, and removed stale release/feed claims. `node scripts/check-release-docs.mjs` checks local links/headings, required guide presence, bundled skill names, runtime pins and obsolete package-install commands. Its five self-checks run with `--self-test`. External provider behavior and a new live model run are outside this documentation check.
-
-## Source synchronization — November 26, 2026
+## Source build tests — November 26, 2026
 
 The source checkpoint includes the accumulated tester setup/rate handling, saved-project context/PRD recovery, paging and keyboard controls, streaming-layout fixes and native Windows setup wizard. Public r14 release assets and the production update feed remain separate and unchanged.
 
-Current local verification uses native Windows Node 24.22.1 and the pinned Bun 1.4.4: TypeScript `tsc --noEmit`, CLI/SDK build, compiled CLI `--version`, 84 targeted Bun checks across ten separately run suites, and 22 startup/updater Node checks passed. The scoped provider run covers tester-key recognition plus custom/OpenAI setup. This is not an all-repository-tests claim.
+This run used native Windows Node 24.22.1 and the pinned Bun 1.4.4: TypeScript `tsc --noEmit`, CLI/SDK build, compiled CLI `--version`, 84 targeted Bun checks across ten separately run suites, and 22 startup/updater Node checks passed. The scoped provider run covers tester-key recognition plus custom/OpenAI setup. This is not an all-repository-tests claim.
 
-The broad provider suite exposed a stale navigation fixture missing the existing APISmart preset; its order was corrected without a production workaround. Unrelated legacy AIMLAPI cases still fail; a representative timeout also reproduces against the previous source checkpoint with the same corrected fixture. Failed runs were retained rather than reported as passes. Provider tests use mocks, not live billing or partner inference.
+At this checkpoint, the provider tests exposed a navigation issue in a fixture and timeouts in the AI/ML API tests. See the December workflow results above for the resolution. A clean checkout also revealed that an ignore rule excluded the Plan command. The rule now applies only to the repository root.
 
-A clean-tree check also found that the unanchored `plan/` ignore rule excluded the native `src/commands/plan/` implementation. The rule now excludes only the root planning folder, and the two existing command source files are included. Keep clean tracked-source verification separate from tests in an established checkout, where ignored files can hide omissions.
-
-The earlier unpublished r15 wizard was qualified with 44 wizard, 31 bounded collision/recovery, 40 actual prior-r14-to-r15 upgrade/reinstall and 18 updater checks. Those are historical artifact results, not proof that a newly rebuilt installer contains every later source edit. Owner/fresh-device acceptance is not recorded as complete; publication requires a separately qualified release identity and package. No installer was rebuilt or published during this source sync.
-
-An exported Git-only source snapshot also passed typechecking, CLI/SDK build and the compiled CLI version check using the existing dependency installation. The snapshot contains the restored Plan command and does not rely on ignored local source files. Dependency reinstallation on a fresh device was not part of this check.
+Earlier wizard results are superseded by the version-specific checks above.

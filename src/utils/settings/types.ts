@@ -673,7 +673,7 @@ export const SettingsSchema = lazySchema(() =>
             'deniedMcpServers still merges from all sources, so users can deny servers for themselves. ' +
             'Users can still add their own MCP servers, but only the admin-defined allowlist applies.',
         ),
-      // Force customizations through plugins only (LinkedIn ask via GTM)
+      // Restrict customizations to plugins when required by policy.
       strictPluginOnlyCustomization: z
         .preprocess(
           // Forwards-compat: drop unknown surface names so a future enum

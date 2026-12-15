@@ -4,7 +4,7 @@ Use a small, recoverable project to test the whole flow. This walkthrough asks f
 
 ## Connect and choose New project
 
-Open the installed app and configure access through **Add API key**. Return to the opening menu and choose **New project**. The logo, globe, information table and native controls remain part of the interface.
+Open the installed app and configure access through **Add API key**. Return to the [opening menu](SCREENSHOTS.md#opening-menu) and choose **New project**.
 
 For the idea, try:
 
@@ -18,7 +18,7 @@ Use the notes question for known constraints and relevant material. Naming a fil
 
 The intake saves accepted answers. Personalized questions use the current answers and configured model to fill meaningful gaps. A failed AI request leaves saved answers available; it is not automatically replayed. Read the displayed choices before deciding whether to retry, continue without AI or save and return.
 
-The flow recommends an agent total and lets you select it. Choose one for this trial. One means the current lead only; larger totals include the lead rather than adding hidden reviewers.
+The CLI recommends a team size. Choose **1 agent** to work with just the lead. Larger teams include the lead in the total. [See the team selection and context review screens](SCREENSHOTS.md#team-size).
 
 ## Generate and review the PRD
 

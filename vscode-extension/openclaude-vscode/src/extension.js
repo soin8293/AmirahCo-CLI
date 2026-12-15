@@ -461,7 +461,7 @@ async function launchAmirahCoCli(options = {}) {
 
   if (!installed) {
     const action = await vscode.window.showErrorMessage(
-      `AmirahCo CLI command not found: ${executable}. Install it with: npm install -g @amirahco/cli@latest`,
+      `AmirahCo CLI command not found: ${executable}. Check the configured command and make sure its directory is on PATH.`,
       'Open Setup Guide',
       'Open Repository',
     );

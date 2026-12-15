@@ -8,4 +8,4 @@ An approved, unexpired grant permits retrieval of its bounded tester credential.
 
 Pending, expired, exhausted or revoked access must not silently turn into an active grant or paid fallback. Revoke and replacement requests follow the account controls; replacements remain manually approved and do not reset quota. Ordinary BYOK configuration is separate.
 
-The optional pilot can be paused or capacity-limited. Existing operator receipts and account-specific test histories belong in the private development records, not the public setup guide. [Capability status](CAPABILITIES.md) and [validation](VALIDATION.md) distinguish fixture checks from live account/provider acceptance.
+The optional pilot can be paused or capacity-limited. [Capability status](CAPABILITIES.md) and [validation](VALIDATION.md) distinguish fixture checks from live account/provider acceptance.

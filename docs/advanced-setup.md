@@ -80,7 +80,7 @@ third-party gateways.
 
 Authentication uses Google Application Default Credentials through
 `google-auth-library`. There is no `OPENAI_API_KEY`-style API key for this
-route. **For global npm installs, install the auth package on demand** (it is
+route. For development environments with global module resolution, install the auth package separately (it is
 not bundled by default — see [Optional provider packages](#optional-provider-packages)):
 
 ```bash
@@ -373,11 +373,7 @@ The **AmirahCo CLI VS Code extension** can store the key in Secret Storage and s
 
 ## Optional provider packages
 
-To keep the default `npm i -g @amirahco/cli` install small and
-warning-free, a few provider SDKs and the native image library are **not
-bundled**. They are loaded on demand, and the CLI prints an `npm install <pkg>`
-hint (add `-g` for the global CLI) if you enable a feature whose package is
-missing. Install only what you need:
+Some provider SDKs and the native image library load on demand. These commands apply to development environments with global module resolution. For the packaged app, start with [Windows setup](quick-start-windows.md).
 
 | Feature | Trigger | Install |
 | --- | --- | --- |

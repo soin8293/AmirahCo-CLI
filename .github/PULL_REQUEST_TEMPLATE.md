@@ -4,7 +4,7 @@ Describe what a user could do before and after this change.
 
 ## Validation
 
-List the focused checks actually performed and any receiving evidence still missing.
+List the checks you ran, their results and anything that still needs testing.
 
 ## Preservation
 

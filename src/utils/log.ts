@@ -308,7 +308,7 @@ async function loadLogList(path: string): Promise<LogOption[]> {
         date,
         fullPath,
         messages,
-        value: i, // hack: overwritten after sorting, right below this
+        value: i, // Reassigned after sorting.
         created: parseISOString(firstMessage?.timestamp || date),
         modified: lastMessage?.timestamp
           ? parseISOString(lastMessage.timestamp)

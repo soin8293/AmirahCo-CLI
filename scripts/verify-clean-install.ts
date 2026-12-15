@@ -1,16 +1,13 @@
 /**
- * End-to-end verification that `npm install -g @amirahco/cli` is a
- * zero-warning experience — the runtime half of the install contract whose
- * static half lives in externalsValidation.ts (RUNTIME_DEPENDENCY_CONTRACT).
+ * Check package installation warnings against the dependency contract in
+ * externalsValidation.ts. Use a local tarball for the Windows pilot.
  *
  * Modes:
  *   --tarball [path]    Verify a local tarball. Without a path, packs one from
  *                       the working tree with `npm pack --ignore-scripts`
  *                       (dist/ must already be built — CI builds it first).
  *   --published [spec]  Verify the real registry artifact (default
- *                       @amirahco/cli@latest). Used by the scheduled
- *                       install-hygiene workflow to catch registry drift
- *                       (e.g. a transitive dep deprecated after we shipped).
+ *                       @amirahco/cli@latest). Requires a published package.
  *
  * Each mode runs two scenarios in throwaway prefixes with a cold cache:
  *   1. cold     — fresh global install

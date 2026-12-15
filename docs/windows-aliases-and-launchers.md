@@ -1,6 +1,6 @@
 # Windows launchers and optional shell use
 
-The r8 installer creates Desktop and Start-menu shortcuts. Use those shortcuts for the supported first-run path; no global npm package or PowerShell profile helper is required.
+The Windows installer creates Desktop and Start-menu shortcuts. Use those shortcuts for the supported first-run path; no global npm package or PowerShell profile helper is required.
 
 The installer quotes the native launcher path, including spaces. Its default application folder is `%LOCALAPPDATA%\Programs\AmirahCo CLI`, with a separate folder for each release. The signed updater changes the shortcuts on a safe launch after verifying the new version.
 

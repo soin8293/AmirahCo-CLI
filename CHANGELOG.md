@@ -7,7 +7,7 @@
 - White-on-emerald window branding with the original desktop artwork preserved.
 - Native launch retains provider/state environment overrides.
 - Local pilot improvements to intake/PRD continuation, tester setup/routing/rate waits, startup progress and scrolling.
-- Signed download integrity and session/recovery protections retained; no allowance renewals or forced restarts.
+- Signed download integrity and session/recovery protections retained without forcing active sessions to restart.
 
 The installer remains unsigned by Authenticode. Fresh-device acceptance and configured-profile window branding limits remain documented. Prior packages are preserved.
 

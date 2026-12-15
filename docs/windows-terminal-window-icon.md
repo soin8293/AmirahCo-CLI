@@ -1,4 +1,4 @@
-# Windows terminal window branding
+# Windows Terminal icons
 
 The desktop shortcut retains the original green-on-black app icon. The running
 AmirahCo window uses the white logo on emerald for its small and large Windows
@@ -36,7 +36,7 @@ images before and after a native title change, TTY/cwd/profile identity, and
 inheritance of a harmless synthetic provider key and isolated state path. Receipts
 and fixtures remain under the selected directory; the test process exits itself.
 
-Local receiving passed five dispatch tests and the live icon/environment test.
+Local verification passed five dispatch tests and the live icon/environment test.
 The installer fixture passed 30 clean-install/install-over checks on the initial
 candidate. The final local candidate was installed side by side, its files and
 shortcut targets verified, and both actual running-app window icons matched the

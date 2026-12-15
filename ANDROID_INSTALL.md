@@ -1,6 +1,6 @@
 # Android and Termux status
 
-The r8 tester installer supports Windows x64. There is no qualified Android installer or accepted Termux/proot setup for this release.
+The tester installer supports Windows x64. There is no qualified Android installer or accepted Termux/proot setup for this release.
 
 Earlier experimental Termux instructions remain in Git history. They used older source paths, runtime versions and provider examples. They are not a current installation procedure or a guarantee that guided intake, native tools, storage and recovery work on Android.
 

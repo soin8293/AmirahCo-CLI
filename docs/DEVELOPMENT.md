@@ -49,10 +49,10 @@ node scripts/check-release-docs.mjs
 
 The release-signing fixture uses Windows PowerShell and DPAPI and is skipped on other platforms. Updater fixtures use disposable state and local HTTP servers; they do not require partner credits. On Windows, run expensive builds serially. If a restricted execution environment prevents atomic rename or local servers, record that environment failure separately rather than weakening the recovery checks.
 
-GitHub Actions is currently disabled. The checked-in verification workflow is manual-only; a public repository does not imply passing CI on every push. Do not report unrun checks as pass. [Validation](VALIDATION.md) distinguishes previous source/package receiving from current project acceptance.
+The GitHub Actions workflow runs only when manually triggered. Run the checks locally before submitting a change. [Validation](VALIDATION.md) distinguishes source and package tests from hands-on evaluation.
 
 ## Package and release
 
 Follow [Windows packaging](../packaging/windows/README.md) for the pinned runtime base and installer build. It needs the existing qualified base archive and Windows packaging tools. Do not include credentials or live project state.
 
-Use the [update release runbook](UPDATE-RELEASE-RUNBOOK.md) for signing, monotonic release numbers, immutable downloads, same-origin transport and receiving. A source checkout containing `.git` does not self-update through the installed binary channel. Documentation edits do not require changing or replacing already published binaries.
+Use the [update release runbook](UPDATE-RELEASE-RUNBOOK.md) for signing, monotonic release numbers, immutable downloads, same-origin downloads and installation tests. A source checkout containing `.git` does not self-update through the installed binary channel. Documentation edits do not require changing or replacing already published binaries.
