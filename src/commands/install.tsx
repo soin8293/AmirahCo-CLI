@@ -114,7 +114,9 @@ export function Install({
             type: 'success',
             version: MACRO.DISPLAY_VERSION,
             location: process.argv[1] || 'npm global installation',
-            setupMessages: [`This build is distributed via npm (${MACRO.PACKAGE_URL}) and has no native binary, so nothing was downloaded.`, `To update, run: npm install -g ${MACRO.PACKAGE_URL}@latest`]
+            setupMessages: MACRO.PACKAGE_URL === '@amirahco/cli'
+              ? ['No files were downloaded. Use /update on Windows or follow https://github.com/soin8293/AmirahCo-CLI#source-setup for source builds.']
+              : [`This build is distributed via npm (${MACRO.PACKAGE_URL}) and has no native binary, so nothing was downloaded.`, `To update, run: npm install -g ${MACRO.PACKAGE_URL}@latest`]
           });
           return;
         }

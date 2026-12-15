@@ -3,7 +3,7 @@ import { withMockMacro } from 'src/test/mockMacro.js'
 import { getNativeInstallUnavailableFix } from './doctorDiagnostic.js'
 
 describe('getNativeInstallUnavailableFix', () => {
-  test('uses npm guidance when this build has no native distribution', () => {
+  test('directs pilot users to the updater and source guide', () => {
     withMockMacro({ PACKAGE_URL: '@amirahco/cli' }, () => {
       for (const reason of [
         'local-config',
@@ -12,7 +12,9 @@ describe('getNativeInstallUnavailableFix', () => {
         'native-config',
       ] as const) {
         const fix = getNativeInstallUnavailableFix(reason, false)
-        expect(fix).toContain('npm install -g @amirahco/cli@latest')
+        expect(fix).toContain('/update')
+        expect(fix).toContain('#source-setup')
+        expect(fix).not.toContain('npm install')
         expect(fix).not.toContain('amirahcocli install')
         expect(fix).not.toContain('native installation')
       }

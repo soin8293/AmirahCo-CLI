@@ -31,7 +31,7 @@ function Invoke-AmirahCoCli {
     [string[]]$AmirahCoCliArgs
   )
 
-  Assert-AmirahCoCliCommand -Name "amirahcocli" -InstallHint "Install with: npm install -g @amirahco/cli"
+  Assert-AmirahCoCliCommand -Name "amirahcocli" -InstallHint "Add the directory containing amirahcocli.cmd to PATH or use the Windows Start menu shortcut."
 
   & amirahcocli @AmirahCoCliArgs
 

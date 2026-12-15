@@ -43,37 +43,44 @@ class Setup {
 class SetupWizard : Form {
  readonly Panel page=new Panel();
  readonly Label title=new Label();
- readonly Button back=new Button(),next=new Button(),cancel=new Button();
+ readonly Button back=new ActionButton(),next=new ActionButton(true),cancel=new ActionButton();
  readonly CheckBox accept=new CheckBox(),desktop=new CheckBox(),menu=new CheckBox(),launch=new CheckBox();
  readonly TextBox location=new TextBox(),license=new TextBox();
  readonly TextBox failureDetails=new TextBox();
  readonly Label pathError=new Label(),status=new Label();
- readonly ProgressBar progress=new ProgressBar();
+ readonly Label caption=new Label(),percent=new Label();
+ readonly SetupProgress progress=new SetupProgress();
+ readonly Control[] shared;
  readonly BackgroundWorker worker=new BackgroundWorker();
  int step;
  bool busy,installed;
  string applicationPath;
  internal int ExitCode {get;private set;}
  internal SetupWizard() {
+  shared=new Control[]{progress,status,percent,accept,license,location,pathError,desktop,menu,launch,failureDetails};
   Text="AmirahCo CLI Setup";Name="SetupWizard";
-  Font=new Font("Segoe UI",10);AutoScaleMode=AutoScaleMode.Font;
-  ClientSize=new Size(720,560);MinimumSize=Size;MaximumSize=Size;
+  Font=Theme.Face(15);AutoScaleMode=AutoScaleMode.None;
+  BackColor=Theme.Base;ForeColor=Theme.Ink;
+  ClientSize=new Size(882,528);
   FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;
   Icon=Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
-  var header=new Panel{Dock=DockStyle.Top,Height=86,BackColor=Color.FromArgb(0,75,55)};
-  var brand=new Label{Text="AmirahCo CLI",ForeColor=Color.White,Font=new Font(Font.FontFamily,19,FontStyle.Bold),AutoSize=true,Location=new Point(24,16)};
-  header.Controls.Add(brand);
-  header.Controls.Add(new Label{Text="Windows setup  ·  INSTALL_VERSION",ForeColor=Color.White,AutoSize=true,Location=new Point(27,53)});
-  var footer=new Panel{Dock=DockStyle.Bottom,Height=66,BackColor=SystemColors.Control};
-  back.Text="&Back";back.Name="Back";back.SetBounds(374,17,100,33);
-  next.Name="Next";next.SetBounds(482,17,100,33);
-  cancel.Text="Cancel";cancel.Name="CancelSetup";cancel.SetBounds(590,17,100,33);
-  footer.Controls.AddRange(new Control[]{back,next,cancel});
-  var body=new Panel{Dock=DockStyle.Fill,Padding=new Padding(26,18,26,12),BackColor=Color.White};
-  title.Dock=DockStyle.Top;title.Height=40;title.Font=new Font(Font.FontFamily,15,FontStyle.Bold);
-  page.Dock=DockStyle.Fill;page.AutoScroll=true;
-  body.Controls.Add(page);body.Controls.Add(title);
-  Controls.Add(body);Controls.Add(footer);Controls.Add(header);
+  var art=new ElricPanel("INSTALL_VERSION"){Dock=DockStyle.Left,Width=338};
+  var body=new Panel{Location=new Point(378,0),Size=new Size(464,528)};
+  caption.SetBounds(0,42,460,24);caption.ForeColor=Theme.Mint;caption.Font=Theme.Face(13,true);
+  title.SetBounds(0,78,464,46);title.Font=Theme.Face(29,true);
+  page.SetBounds(0,139,464,290);page.AutoScroll=true;
+  var line=new Panel{BackColor=Theme.Field,Location=new Point(0,444),Size=new Size(464,1)};
+  cancel.Text="Cancel";cancel.Name="CancelSetup";cancel.SetBounds(0,466,92,40);
+  back.Text="&Back";back.Name="Back";back.SetBounds(225,466,92,40);
+  next.Name="Next";next.SetBounds(329,466,135,40);
+  body.Controls.AddRange(new Control[]{caption,title,page,line,cancel,back,next});
+  Controls.AddRange(new Control[]{body,art});
+  page.TabIndex=0;back.TabIndex=1;next.TabIndex=2;cancel.TabIndex=3;
+  foreach(var field in new[]{license,location,failureDetails}){
+   field.ForeColor=Theme.Ink;field.BackColor=Theme.Field;field.BorderStyle=BorderStyle.FixedSingle;
+  }
+  percent.Font=Theme.Face(36,true);
+  launch.CheckedChanged+=delegate{if(step==5)next.Text=launch.Checked?"&Launch AmirahCo CLI":"&Finish";};
   back.Click+=delegate{ShowStep(step==6?2:step-1);};
   next.Click+=delegate{Advance();};cancel.Click+=delegate{Close();};
   FormClosing+=delegate(object sender,FormClosingEventArgs e){if(busy)e.Cancel=true;};
@@ -81,7 +88,7 @@ class SetupWizard : Form {
   accept.Name="AcceptLicense";accept.Text="I &accept the license terms shown above.";accept.AutoSize=true;
   accept.CheckedChanged+=delegate{if(step==1)next.Enabled=accept.Checked;};
   license.Name="LicenseNotices";license.Multiline=true;license.ReadOnly=true;license.ScrollBars=ScrollBars.Vertical;
-  license.BackColor=Color.White;license.TabStop=true;
+  license.TabStop=true;
   using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("AmirahCo.licenses.txt")){
    if(stream==null)throw new IOException("Setup license notices are missing. Obtain an intact installer.");
    using(var reader=new StreamReader(stream))license.Text=reader.ReadToEnd().Replace("\r\n","\n").Replace("\n",Environment.NewLine);
@@ -90,10 +97,10 @@ class SetupWizard : Form {
   location.TextChanged+=delegate{pathError.Text="";};
   desktop.Name="DesktopShortcut";desktop.Text="Create a &Desktop shortcut";desktop.Checked=true;desktop.AutoSize=true;
   menu.Name="StartMenuShortcut";menu.Text="Create a &Start menu shortcut";menu.Checked=true;menu.AutoSize=true;
-  launch.Name="LaunchAfterSetup";launch.Text="&Launch AmirahCo CLI";launch.Checked=true;launch.AutoSize=true;
+  launch.Name="LaunchAfterSetup";launch.Text="&Open the app when setup closes";launch.Checked=true;launch.AutoSize=true;
   worker.WorkerReportsProgress=true;
   worker.DoWork+=Install;
-  worker.ProgressChanged+=delegate(object sender,ProgressChangedEventArgs e){progress.Value=Math.Max(0,Math.Min(100,e.ProgressPercentage));status.Text=(string)e.UserState;};
+  worker.ProgressChanged+=delegate(object sender,ProgressChangedEventArgs e){progress.Report(e.ProgressPercentage);percent.Text=progress.Percent+"%";status.Text=(string)e.UserState;};
   worker.RunWorkerCompleted+=delegate(object sender,RunWorkerCompletedEventArgs e){
    busy=false;
    if(e.Error!=null){ExitCode=1;ShowStep(6);failureDetails.Text="Setup did not finish. Your profiles and projects were not reset.\r\n\r\n"+e.Error.Message;}
@@ -102,60 +109,78 @@ class SetupWizard : Form {
   ShowStep(0);
  }
  Label Description(string text,int y,int height){
-  var label=new Label{Text=text,UseMnemonic=false,Location=new Point(0,y),Size=new Size(650,height)};page.Controls.Add(label);return label;
+  var label=new Label{Text=text,UseMnemonic=false,Location=new Point(0,y),Size=new Size(462,height),ForeColor=Theme.Muted};
+  page.Controls.Add(label);return label;
  }
  void ShowStep(int value){
-  step=value;page.Controls.Clear();page.AutoScrollPosition=Point.Empty;
-  back.Enabled=step>0&&step<4||step==6;next.Enabled=true;cancel.Enabled=true;
-  next.Text=step==3?"&Install":step==5?"&Finish":"&Next >";
+  foreach(Control field in shared)page.Controls.Remove(field);
+  while(page.Controls.Count>0)page.Controls[0].Dispose();
+  step=value;page.AutoScrollPosition=Point.Empty;
+  back.Visible=step>0&&step<4||step==6;back.Enabled=back.Visible;
+  cancel.Visible=step!=4&&step!=5;cancel.Enabled=step!=4;
+  next.Visible=step!=4&&step!=6;next.Enabled=step!=4&&step!=6;
+  next.SetBounds(step==5?254:329,466,step==5?210:135,40);
+  next.Text=step==0?"Get &started":step==3?"&Install":step==5?(launch.Checked?"&Launch AmirahCo CLI":"&Finish"):"&Next";
+  caption.Text=step==6?"SETUP   /   ACTION REQUIRED":step==5?"SETUP   /   COMPLETE":"WINDOWS SETUP    /    STEP "+(step+1)+" OF 5";
   switch(step){
    case 0:
-    title.Text="Welcome to AmirahCo CLI Setup";
-    Description("Plan projects and build with AI agents from your terminal.",12,42);
-    Description("Setup will install AmirahCo CLI for your Windows account. You can choose its location and shortcuts. Administrator access is not required for the default location.",65,80);
-    Description("Existing profiles, sessions, projects and unfinished work will be kept.\r\n\r\nChoose Next to continue, or Cancel to exit without installing.",160,100);break;
+    title.Text="Welcome to AmirahCo CLI";
+    Description("Plan projects, write code and review changes with AI agents in your terminal.",0,60);
+    string[] items={"Choose your install folder and shortcuts","Keep your projects, sessions and settings","Connect your API key after setup"};
+    for(int i=0;i<items.Length;i++){
+     int y=99+i*44;
+     page.Controls.Add(new Label{Text="✓",Font=Theme.Face(17,true),ForeColor=Theme.Mint,Location=new Point(0,y-2),Size=new Size(26,30)});
+     var item=Description(items[i],y,30);item.Left=30;item.Width=430;item.ForeColor=Theme.Ink;
+    }
+    Description("The default location requires no administrator access.",251,34);break;
    case 1:
     title.Text="License and notices";
-    license.SetBounds(0,0,650,225);accept.Location=new Point(0,239);
+    license.SetBounds(0,0,462,173);accept.Location=new Point(0,188);
     page.Controls.Add(license);page.Controls.Add(accept);
-    Description("Hosted API access has separate approval and service terms. Installing does not grant API access.",278,55);
+    Description("Hosted API access requires separate approval and is subject to service terms.",228,55);
     next.Enabled=accept.Checked;break;
    case 2:
-    title.Text="Choose install location";
-    Description("Choose a folder for the application. Your profiles and project data stay in their existing locations.",0,56);
-    var label=new Label{Text="Application &folder:",AutoSize=true,Location=new Point(0,65)};
-    location.SetBounds(0,93,530,30);
-    var browse=new Button{Text="B&rowse…",Name="Browse",Location=new Point(542,91),Size=new Size(108,33)};
+    title.Text="Install location";
+    Description("Choose where to install the app. Saved projects and profile data stay in their existing locations.",0,56);
+    var label=new Label{Text="Application &folder",AutoSize=true,Location=new Point(0,78)};
+    location.SetBounds(0,110,345,30);
+    var browse=new ActionButton{Text="B&rowse…",Name="Browse",Location=new Point(358,104),Size=new Size(104,36)};
     browse.Click+=delegate{using(var dialog=new FolderBrowserDialog()){dialog.Description="Choose the AmirahCo CLI installation folder";dialog.SelectedPath=location.Text;if(dialog.ShowDialog(this)==DialogResult.OK)location.Text=dialog.SelectedPath;}};
-    pathError.Name="LocationError";pathError.SetBounds(0,135,650,70);pathError.ForeColor=Color.FromArgb(160,0,0);
+    pathError.Name="LocationError";pathError.SetBounds(0,149,462,66);pathError.ForeColor=Color.FromArgb(255,159,149);
     page.Controls.AddRange(new Control[]{label,location,browse,pathError});
-    Description("Each version is installed in its own folder. Existing versions are kept for recovery.",223,70);break;
+    Description("Setup keeps previous versions in separate folders for recovery.",225,62);break;
    case 3:
-    title.Text="Choose shortcuts";
-    Description("Choose where you want to find AmirahCo CLI. Unchecked options leave any existing shortcuts unchanged.",0,60);
-    desktop.Location=new Point(0,82);menu.Location=new Point(0,124);page.Controls.AddRange(new Control[]{desktop,menu});
-    Description("Install to:\r\n"+location.Text,182,80);
-    Description("Choose Install to begin. No API key is needed for installation.",277,55);break;
+    title.Text="Create shortcuts";
+    Description("Choose how to open AmirahCo CLI. Existing shortcuts stay in place if you leave an option unchecked.",0,64);
+    desktop.Location=new Point(0,82);menu.Location=new Point(0,125);page.Controls.AddRange(new Control[]{desktop,menu});
+    Description("Install to",184,26);
+    page.Controls.Add(new TextBox{ReadOnly=true,Text=location.Text,BackColor=Theme.Field,ForeColor=Theme.Ink,BorderStyle=BorderStyle.FixedSingle,Location=new Point(0,214),Width=462});break;
    case 4:
-    title.Text="Installing AmirahCo CLI";back.Enabled=false;next.Enabled=false;cancel.Enabled=false;
-    Description("Please wait while setup verifies and installs the application.",0,50);
-    progress.Name="InstallProgress";progress.SetBounds(0,72,650,27);progress.Value=0;
-    status.Name="InstallStatus";status.SetBounds(0,121,650,150);status.Text="Preparing setup…";
-    page.Controls.AddRange(new Control[]{progress,status});
-    Description("Keep this window open until setup finishes.",284,45);break;
+    title.Text="Installing AmirahCo CLI";
+    Description("Keep this window open while setup checks the package and installs the application.",0,64);
+    percent.Name="Percentage";percent.SetBounds(0,87,462,56);percent.ForeColor=Theme.Mint;percent.Text="0%";
+    progress.Name="InstallProgress";progress.SetBounds(0,157,462,10);progress.Report(0);
+    status.Name="InstallStatus";status.SetBounds(0,189,462,65);status.Text="Preparing setup…";
+    page.Controls.AddRange(new Control[]{percent,progress,status});break;
    case 5:
-    title.Text="AmirahCo CLI is installed";back.Enabled=false;cancel.Visible=false;
-    Description("Setup is complete. You can now open AmirahCo CLI.",5,55);
-    Description("Application folder:\r\n"+applicationPath,75,85);
-    Description("Use your own compatible API key, or sign in to request manually approved tester access.",176,65);
-    launch.Location=new Point(0,267);page.Controls.Add(launch);break;
+    title.Text="Ready to build";
+    Description("AmirahCo CLI is installed. Open the app to connect your own API key or request tester access.",0,65);
+    Description("Installed in",97,25);
+    page.Controls.Add(new TextBox{ReadOnly=true,Text=applicationPath,BackColor=Theme.Field,ForeColor=Theme.Ink,BorderStyle=BorderStyle.FixedSingle,Location=new Point(0,128),Width=462});
+    launch.Location=new Point(0,208);page.Controls.Add(launch);break;
    case 6:
-    title.Text="Installation could not finish";next.Enabled=false;
-    failureDetails.Name="InstallStatus";failureDetails.Multiline=true;failureDetails.ReadOnly=true;failureDetails.ScrollBars=ScrollBars.Vertical;failureDetails.BackColor=Color.White;failureDetails.SetBounds(0,8,650,243);page.Controls.Add(failureDetails);
-    Description("Choose Back to check the location and try again, or Cancel to exit. No retry happens automatically.",264,65);break;
+    title.Text="Installation interrupted";back.Left=370;
+    failureDetails.Name="InstallStatus";failureDetails.Multiline=true;failureDetails.ReadOnly=true;failureDetails.ScrollBars=ScrollBars.Vertical;failureDetails.SetBounds(0,0,462,182);page.Controls.Add(failureDetails);
+    Description("Choose Back to check the location and try again, or Cancel to exit. Setup will wait for your choice.",204,80);break;
   }
+  if(step!=6)back.Left=225;
+ }
+ protected override void Dispose(bool disposing){
+  if(disposing&&shared!=null)foreach(Control field in shared)field.Dispose();
+  base.Dispose(disposing);
  }
  void Advance(){
+  if(busy||step==4||step==6)return;
   if(step==1&&!accept.Checked)return;
   if(step==2){
    try{

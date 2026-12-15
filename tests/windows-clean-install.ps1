@@ -57,6 +57,15 @@ try {
  Add-Type -AssemblyName System.IO.Compression.FileSystem
  $zip=[IO.Compression.ZipFile]::OpenRead($packages['.zip'])
  try {
+  Check ($zip.Entries.Count -eq 4) 'Outer ZIP has exactly four entries for the r14 updater'
+  $reader=New-Object IO.StreamReader($zip.GetEntry('README.txt').Open())
+  try{$readme=$reader.ReadToEnd()}finally{$reader.Dispose()}
+  if($packages['.exe'] -match '-r(\d+)-Windows' -and [int]$Matches[1] -ge 18){
+   $stream=[Reflection.Assembly]::LoadFrom($packages['.exe']).GetManifestResourceStream('AmirahCo.licenses.txt')
+   $reader=New-Object IO.StreamReader($stream)
+   try{$notices=$reader.ReadToEnd()}finally{$reader.Dispose()}
+   Check ($notices.Length -gt 0 -and $readme.Contains($notices)) 'ZIP README includes the complete EXE notices'
+  }
   foreach($name in @('payload.zip','install.ps1','install.cmd')){
    $entry=$zip.GetEntry($name)
    Check ($null -ne $entry) ('ZIP includes '+$name)
@@ -97,6 +106,28 @@ try {
   $previous=Get-Content -LiteralPath $priorReceipt -Raw | ConvertFrom-Json
   Check ($previous.state -eq 'installed') 'Previous release is actually installed before upgrade'
   foreach($file in @('package.json','dist\cli.mjs')){$path=Join-Path $previous.application $file;$previousHashes[$path]=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}
+ }
+ if($previous -and $previous.version -eq '1.0.1-pilot.14'){
+  $update=Join-Path $extract 'Update test'
+  New-Item -ItemType Directory -Path $update | Out-Null
+  Copy-Item -LiteralPath $packages['.zip'] -Destination (Join-Path $update 'package.zip')
+  $identity=& (Join-Path $PSScriptRoot '..\packaging\windows\inspect-update.ps1') -Archive $packages['.zip'] | ConvertFrom-Json
+  $target=$identity.version+'-pilot.'+$identity.policy.sequence
+  $adapter=Join-Path $previous.application 'bin\windows-update-install.ps1'
+  $arguments=@{UpdateRoot=$update;InstallRoot=$install;VersionDirectory=$target;DesktopPath=$desktop;StartMenuPath=$menu}
+  $links=@($previous.desktopShortcut,$previous.startMenuShortcut)
+  $beforeLinks=@($links | ForEach-Object {(Get-FileHash -LiteralPath $_).Hash})
+  & $adapter @arguments -Mode Stage
+  Check (Test-Path -LiteralPath (Join-Path $update 'Stage.json')) 'r14 staged the actual update ZIP'
+  Check (($links | ForEach-Object {(Get-FileHash -LiteralPath $_).Hash}) -join ',' -eq ($beforeLinks -join ',')) 'Staging preserves both active shortcuts'
+  & $adapter @arguments -Mode Commit
+  $selection=Get-Content -LiteralPath (Join-Path $update 'Commit.json') -Raw | ConvertFrom-Json
+  Check ($selection.version -eq $target) 'r14 activated the expected version'
+  $shell=New-Object -ComObject WScript.Shell
+  foreach($path in $links){
+   Check ($shell.CreateShortcut($path).Arguments.Contains($selection.application+'\bin\amirahcocli.cmd')) 'r14 selected the new shortcut target'
+  }
+  Check ((Get-FileHash -LiteralPath $sentinel).Hash -eq $before) 'In-app update preserves unfinished work'
  }
  foreach($pass in @('clean','install-over')){
   $receipt=Join-Path $fixture ($pass+'-install.json')

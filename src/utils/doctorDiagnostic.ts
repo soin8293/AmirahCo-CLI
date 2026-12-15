@@ -78,6 +78,10 @@ export function getNativeInstallUnavailableFix(
     }
   }
 
+  if (MACRO.PACKAGE_URL === '@amirahco/cli') {
+    return 'On Windows, use /update in AmirahCo CLI. For source builds, follow https://github.com/soin8293/AmirahCo-CLI#source-setup'
+  }
+
   switch (fallback) {
     case 'local-config':
       return `Run ${getCliBinaryName()} update to refresh the install method, or update manually with: ${getNpmUpdateCommand()}`

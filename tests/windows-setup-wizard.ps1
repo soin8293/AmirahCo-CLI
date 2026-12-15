@@ -29,15 +29,16 @@ $notices=(Get-Content -LiteralPath (Join-Path $source 'LICENSE') -Raw -Encoding 
 $setup=(Get-Content -LiteralPath (Join-Path $source 'packaging\windows\Setup.cs') -Raw -Encoding UTF8).Replace('PAYLOAD_SHA256',$hash).Replace('INSTALL_VERSION','1.0.1-test')
 [IO.File]::WriteAllText((Join-Path $root 'Setup.cs'),$setup)
 $compiler=Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+$artArgs=& (Join-Path $source 'packaging\windows\setup-art.ps1') -SourceRoot $source -StageRoot $root
 $testExe=Join-Path $root 'WizardTests.exe'
-& $compiler /nologo /codepage:65001 /target:exe /main:SetupWizardTests /reference:System.Windows.Forms.dll /reference:System.Drawing.dll ('/out:'+$testExe) ('/resource:'+$payload+',AmirahCo.payload.zip') ('/resource:'+(Join-Path $root 'install.ps1')+',AmirahCo.install.ps1') ('/resource:'+(Join-Path $root 'install.cmd')+',AmirahCo.install.cmd') ('/resource:'+(Join-Path $root 'licenses.txt')+',AmirahCo.licenses.txt') (Join-Path $root 'Setup.cs') (Join-Path $source 'tests\windows-setup-wizard-tests.cs')
+& $compiler /nologo /codepage:65001 /target:exe /main:SetupWizardTests /reference:System.Windows.Forms.dll /reference:System.Drawing.dll ('/out:'+$testExe) ('/resource:'+$payload+',AmirahCo.payload.zip') ('/resource:'+(Join-Path $root 'install.ps1')+',AmirahCo.install.ps1') ('/resource:'+(Join-Path $root 'install.cmd')+',AmirahCo.install.cmd') ('/resource:'+(Join-Path $root 'licenses.txt')+',AmirahCo.licenses.txt') @artArgs (Join-Path $root 'Setup.cs') (Join-Path $source 'tests\windows-setup-wizard-tests.cs')
 if($LASTEXITCODE -ne 0){throw 'Wizard test compilation failed.'}
 & $testExe $root
 Check ($LASTEXITCODE -eq 0) 'Compiled wizard navigation, acceptance, failure and retry checks pass'
 $extract=Join-Path $root 'Extract Only Files'
 # Exercise the real production entrypoint separately from the test Main.
 $setupExe=Join-Path $root 'Setup.exe'
-& $compiler /nologo /codepage:65001 /target:winexe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll ('/out:'+$setupExe) ('/resource:'+$payload+',AmirahCo.payload.zip') ('/resource:'+(Join-Path $root 'install.ps1')+',AmirahCo.install.ps1') ('/resource:'+(Join-Path $root 'install.cmd')+',AmirahCo.install.cmd') ('/resource:'+(Join-Path $root 'licenses.txt')+',AmirahCo.licenses.txt') (Join-Path $root 'Setup.cs')
+& $compiler /nologo /codepage:65001 /target:winexe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll ('/out:'+$setupExe) ('/resource:'+$payload+',AmirahCo.payload.zip') ('/resource:'+(Join-Path $root 'install.ps1')+',AmirahCo.install.ps1') ('/resource:'+(Join-Path $root 'install.cmd')+',AmirahCo.install.cmd') ('/resource:'+(Join-Path $root 'licenses.txt')+',AmirahCo.licenses.txt') @artArgs (Join-Path $root 'Setup.cs')
 if($LASTEXITCODE -ne 0){throw 'Setup fixture compilation failed.'}
 $process=Start-Process -FilePath $setupExe -ArgumentList ('--extract-only "'+$extract+'"') -PassThru -WindowStyle Hidden -Wait
 Check ($process.ExitCode -eq 0) 'Production EXE extract-only contract succeeds'

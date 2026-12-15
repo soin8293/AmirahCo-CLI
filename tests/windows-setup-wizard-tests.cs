@@ -24,12 +24,29 @@ class SetupWizardTests {
  static void Configure(SetupWizard form,string path,string root){
   var handle=form.Handle;
   Check(Step(form)==0,"Starts on welcome screen");Capture(form,Path.Combine(root,"01-welcome.png"));
+  var art=(ElricPanel)Find(form,"Elric");
+  if(SystemInformation.IsMenuAnimationEnabled&&!SystemInformation.HighContrast){
+   int start=art.Frame;
+   var deadline=DateTime.UtcNow.AddSeconds(3);
+   while(art.Frame==start&&DateTime.UtcNow<deadline){Thread.Sleep(25);Application.DoEvents();}
+   Check(art.Frame!=start,"Elric advances while idle");
+  }
+  using(var picture=new Bitmap(art.Width,art.Height)){
+   art.DrawToBitmap(picture,art.ClientRectangle);
+   int green=0,white=0;
+   for(int x=30;x<62;x++)for(int y=35;y<67;y++){
+    Color c=picture.GetPixel(x,y);
+    if(c.G>140&&c.R<50)green++;
+    if(c.R>205&&c.B>205&&c.G>205)white++;
+   }
+   Check(green>300&&white>45,"Official logo renders white on emerald");
+  }
   Click(form,"Next");Check(Step(form)==1&&!Find(form,"Next").Enabled,"License acceptance is required");
   Click(form,"Next");Check(Step(form)==1,"Next cannot skip license acceptance");
   Check(((TextBox)Find(form,"LicenseNotices")).Text.Contains("MIT License"),"Shipped license notices are readable");
   Check(((TextBox)Find(form,"LicenseNotices")).Text.Contains("\r\n"),"License paragraphs retain Windows line breaks");
-  var header=form.Controls[form.Controls.Count-1];
-  Check(!header.Controls[1].Text.Contains("\u00c2"),"UTF-8 setup title has no mojibake");
+  Check(!form.Text.Contains("\u00c2"),"UTF-8 setup title has no mojibake");
+  Check(Find(form,"Elric").Width>0,"Elric and the product logo share the persistent side panel");
   ((CheckBox)Find(form,"AcceptLicense")).Checked=true;Capture(form,Path.Combine(root,"02-license.png"));Click(form,"Next");
   ((TextBox)Find(form,"InstallLocation")).Text="relative folder";Click(form,"Next");Check(Step(form)==2,"Relative installation folder is rejected");
   ((TextBox)Find(form,"InstallLocation")).Text="C:Apps";Click(form,"Next");Check(Step(form)==2,"Drive-relative installation folder is rejected");
@@ -54,10 +71,18 @@ class SetupWizardTests {
    using(var form=new SetupWizard()){
     Configure(form,path,root);Click(form,"Next");
     Check(Step(form)==4&&!Find(form,"Back").Enabled&&!Find(form,"CancelSetup").Enabled,"Installation disables navigation and duplicate dispatch");
+    Click(form,"Next");Check(Step(form)==4,"Duplicate dispatch ignored while installing");
+    var bar=(SetupProgress)Find(form,"InstallProgress");
+    var until=DateTime.UtcNow.AddSeconds(60);
+    while(Step(form)==4&&bar.Percent<55&&DateTime.UtcNow<until){Thread.Sleep(15);Application.DoEvents();}
+    Check(bar.Percent>=55&&Find(form,"Percentage").Text==bar.Percent+"%","Percentage tracks verified files");
     Capture(form,Path.Combine(root,"05-progress.png"));Wait(form);
     Check(Step(form)==5,"Real installer reaches Finish");
     Check(File.Exists(Path.Combine(path,"1.0.1-test","bin","amirahcocli.cmd")),"Selected install path reaches the actual installer");
-    ((CheckBox)Find(form,"LaunchAfterSetup")).Checked=false;Capture(form,Path.Combine(root,"06-finish.png"));Click(form,"Next");
+    Check(Find(form,"Next").Text.Contains("Launch AmirahCo CLI"),"Primary action identifies the application");
+    Capture(form,Path.Combine(root,"06-finish.png"));
+    ((CheckBox)Find(form,"LaunchAfterSetup")).Checked=false;
+    Check(Find(form,"Next").Text.Contains("Finish"),"Finish only when launch is disabled");Click(form,"Next");
     Check(!File.Exists(Path.Combine(path,"1.0.1-test","bin","wizard-launch.txt")),"Unchecked Launch does not start the application");
    }
    string blocked=Path.Combine(root,"Blocked installation");Directory.CreateDirectory(blocked);

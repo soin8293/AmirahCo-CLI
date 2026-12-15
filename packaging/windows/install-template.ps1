@@ -13,7 +13,10 @@ $env:PSModulePath=Join-Path $PSHOME 'Modules'
 $version='INSTALL_VERSION'
 $archive=Join-Path $PSScriptRoot 'payload.zip'
 $expected='PAYLOAD_SHA256'
-function Send-SetupProgress([int]$Percent,[string]$Message){if($ReportProgress){Write-Output ('AMR_SETUP_PROGRESS|'+$Percent+'|'+$Message)}}
+function Send-SetupProgress([int]$Percent,[string]$Message){
+ if($ReportProgress){Write-Output ('AMR_SETUP_PROGRESS|'+$Percent+'|'+$Message)}
+ elseif(!$ReceiptPath){Write-Progress -Activity 'Installing AmirahCo CLI' -Status $Message -PercentComplete $Percent -Completed:($Percent -eq 100)}
+}
 Send-SetupProgress 5 'Verifying package checksum...'
 if((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected){throw 'Installer payload verification failed. Obtain an intact package from AmirahCo.'}
 $installFull=[IO.Path]::GetFullPath($InstallRoot)
