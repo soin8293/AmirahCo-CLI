@@ -1,5 +1,5 @@
 import {z} from 'zod'
-import {currentClarification} from './clarification.js'
+import {currentClarification,failureCode,type FailureCode} from './clarification.js'
 import type {IntakeSnapshot} from '../../services/projectRecords/intakeStore.js'
 
 const sentence=z.string().trim().min(1).max(2000).refine(value=>!/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(value),'PRD text cannot contain terminal control characters.')
@@ -19,15 +19,30 @@ export const prdDraft=z.object({
   if(Buffer.byteLength(JSON.stringify(draft),'utf8')>65536)ctx.addIssue({code:'custom',message:'PRD draft exceeds 64 KiB; nothing was truncated.'})
 })
 export type PrdDraft=z.infer<typeof prdDraft>
-export type PrdRequest={requestId:string;status:'requested'|'done';changeRequest:string;sourceDigest:string}
+export type PrdRequest={requestId:string;status:'requested'|'done';changeRequest:string;sourceDigest:string;failure?:FailureCode}
 export type PrdState={revision:number;commitSequence:number;sourceDigest:string;meaningHash:string;content:PrdDraft;ownerChanges?:string[];approved:boolean;stale:boolean;projectionPending:boolean;file:string;activationCount:number;records:{key:string;id:string;revision:number;kind:string;body:Record<string,unknown>;links:{relation:string;to_id:string;to_revision:number}[]}[]}
-export type PrdMutation={projectId:string;operationId:string;sessionId:string;expectedSequence:number;expectedPlanRevision:number;requestId:string;type:'prd_request'|'prd_candidate'|'prd_approve';changeRequest?:string;draft?:PrdDraft;reviewedMeaningHash?:string}
-export const prdMutation=z.object({projectId:z.string().uuid(),operationId:z.string().uuid(),sessionId:z.string().min(1).max(256),expectedSequence:z.number().int().safe().nonnegative(),expectedPlanRevision:z.number().int().safe().nonnegative(),requestId:z.string().uuid(),type:z.enum(['prd_request','prd_candidate','prd_approve']),reviewedMeaningHash:z.string().regex(/^[a-f0-9]{64}$/).optional(),changeRequest:z.string().max(4096).refine(value=>Buffer.byteLength(value,'utf8')<=4096,'Keep the revision request within 4 KiB.').optional(),draft:prdDraft.optional()}).strict().superRefine((value,ctx)=>{
+export type PrdMutation={projectId:string;operationId:string;sessionId:string;expectedSequence:number;expectedPlanRevision:number;requestId:string;type:'prd_request'|'prd_failed'|'prd_candidate'|'prd_approve';changeRequest?:string;failure?:FailureCode;draft?:PrdDraft;reviewedMeaningHash?:string}
+export const prdMutation=z.object({projectId:z.string().uuid(),operationId:z.string().uuid(),sessionId:z.string().min(1).max(256),expectedSequence:z.number().int().safe().nonnegative(),expectedPlanRevision:z.number().int().safe().nonnegative(),requestId:z.string().uuid(),type:z.enum(['prd_request','prd_failed','prd_candidate','prd_approve']),reviewedMeaningHash:z.string().regex(/^[a-f0-9]{64}$/).optional(),changeRequest:z.string().max(4096).refine(value=>Buffer.byteLength(value,'utf8')<=4096,'Keep the revision request within 4 KiB.').optional(),failure:failureCode.optional(),draft:prdDraft.optional()}).strict().superRefine((value,ctx)=>{
+  if((value.type==='prd_failed')!==Boolean(value.failure))ctx.addIssue({code:'custom',message:'Only a failed request carries a failure category.'})
   if((value.type==='prd_approve')!==Boolean(value.reviewedMeaningHash))ctx.addIssue({code:'custom',message:'Approval must name the exact reviewed meaning hash.'})
   if((value.type==='prd_candidate')!==Boolean(value.draft))ctx.addIssue({code:'custom',message:'Only a candidate operation carries a PRD draft.'})
   if(value.type!=='prd_request'&&value.changeRequest!==undefined)ctx.addIssue({code:'custom',message:'Owner changes belong to a new draft request.'})
 })
 export type PrdRequester=(snapshot:IntakeSnapshot,change:string,signal:AbortSignal,mayIssue:()=>boolean)=>Promise<PrdDraft>
+
+export function parseDraftReply(value:unknown,snapshot:IntakeSnapshot,change:string):PrdDraft {
+  const draft=prdDraft.parse(value)
+  const personalized=currentClarification({...snapshot.answers,clarification:snapshot.clarification})
+  const hasSource=(source:PrdDraft['requirements'][number]['sourceFields'][number])=>{
+    if(source==='personalized')return personalized&&Object.values(personalized.responses).some(response=>response.trim())
+    if(source==='change')return change||snapshot.prd?.ownerChanges?.length
+    return snapshot.answers[source]?.trim()
+  }
+  if(draft.requirements.some(requirement=>!requirement.sourceFields.every(hasSource))){
+    throw new SyntaxError('The draft cites missing project input.')
+  }
+  return draft
+}
 
 export function prdPrompt(snapshot:IntakeSnapshot,change:string){
   const facts={...snapshot.answers,clarification:snapshot.clarification}

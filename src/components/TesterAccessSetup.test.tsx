@@ -1,10 +1,11 @@
 import { PassThrough } from 'node:stream'
 import type { ReadStream, WriteStream } from 'node:tty'
 import React from 'react'
+import chalk from 'chalk'
 import { expect, test } from 'bun:test'
 import { createRoot } from '../ink.js'
 import instances from '../ink/instances.js'
-import { cellAt, type Screen } from '../ink/screen.js'
+import { cellAt, type Screen, type StylePool } from '../ink/screen.js'
 import { AppStateProvider } from '../state/AppState.js'
 import { KeybindingSetup } from '../keybindings/KeybindingProviderSetup.js'
 import { TesterAccessSetup } from './TesterAccessSetup.js'
@@ -32,7 +33,13 @@ async function open(connect:typeof connectTesterAccess,account:typeof connectReg
     return screen?Array.from({length:screen.height},(_,y)=>Array.from({length:screen.width},(_,x)=>cellAt(screen,x,y)?.char??' ').join('')).join('\n'):''
   }
   await wait(()=>frame().includes('Paste API key'))
-  return {input,frame,state:()=>({back,other,connected}),close:()=>{root.unmount();input.end();output.end();globals.MACRO=previous}}
+  const foreground=(label:string)=>{
+    const instance=instances.get(output) as unknown as {frontFrame:{screen:Screen};stylePool:StylePool}
+    const lines=frame().split('\n'),y=lines.findIndex(line=>line.includes(label))
+    const cell=cellAt(instance.frontFrame.screen,lines[y]!.indexOf(label),y)!
+    return instance.stylePool.get(cell.styleId).find(style=>/\[(?:38;|3[0-7]m|9[0-7]m)/.test(style.code))?.code
+  }
+  return {input,frame,foreground,state:()=>({back,other,connected}),close:()=>{root.unmount();input.end();output.end();globals.MACRO=previous}}
 }
 const key='sk-tp-'+'a'.repeat(48)
 test('native tester input masks the key and Esc returns without a request',async()=>{
@@ -81,6 +88,26 @@ test('Google request stays pending and a later native check can connect without 
     expect(ui.state().connected).toBe(0)
     ui.input.write('\r');await wait(()=>ui.state().connected===1);expect(calls).toBe(2)
   }finally{ui.close()}
+})
+test('account status changes color and clears obsolete notices after another check',async()=>{
+  const level=chalk.level
+  chalk.level=3
+  const results=['pending','revoked','connected'] as const
+  let calls=0
+  try{
+    const ui=await open(async()=>{},async()=>results[calls++]!)
+    try{
+      ui.input.write('\r');await wait(()=>ui.frame().includes('awaiting AmirahCo approval'))
+      const pending=ui.foreground('awaiting AmirahCo approval')
+      expect(pending).toBeDefined()
+      ui.input.write('\r');await wait(()=>ui.frame().includes('Tester access is not active'))
+      const revoked=ui.foreground('Tester access is not active')
+      expect(revoked).toBeDefined()
+      expect(revoked).not.toBe(pending)
+      expect(ui.frame()).not.toContain('awaiting AmirahCo approval')
+      ui.input.write('\r');await wait(()=>ui.state().connected===1&&!ui.frame().includes('Tester access is not active'))
+    }finally{ui.close()}
+  }finally{chalk.level=level}
 })
 test('Google sign-in has visible progress and Esc fences late account replies',async()=>{
   let signal:AbortSignal|undefined,finish:(value:'connected')=>void=()=>{}

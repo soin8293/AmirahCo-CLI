@@ -809,6 +809,18 @@ export function getAssistantMessageFromError(
     }
   }
 
+  if (error instanceof Error && error.message.includes('tester_access_error')) {
+    const code = error.message.match(/\btester_(?:access|key|grant|allowance)_(expired|revoked)\b/)?.[1]
+    if (code) {
+      return createAssistantAPIErrorMessage({
+        content: code === 'expired'
+          ? `${API_ERROR_MESSAGE_PREFIX}: Tester access has expired. Request an access review or use another key.`
+          : `${API_ERROR_MESSAGE_PREFIX}: This tester key was revoked. Request a replacement or use another key.`,
+        error: 'authentication_failed',
+      })
+    }
+  }
+
   // OpenCode Go subscription quota exhaustion (429 with FreeUsageLimitError
   // or GoUsageLimitError in the body). Check this before generic
   // OpenAI-compatible markers so shim-shaped quota errors keep the

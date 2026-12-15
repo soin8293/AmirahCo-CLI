@@ -1,6 +1,7 @@
 import type {Message} from '../types/message.js'
 import chalk from 'chalk'
 import {projectContext} from '../commands/start/projectContext.js'
+import {clarificationInputHash} from '../commands/start/clarification.js'
 import {PassThrough} from 'node:stream'
 import {stripVTControlCharacters} from 'node:util'
 import React,{useLayoutEffect} from 'react'
@@ -21,7 +22,7 @@ import {ScrollKeybindingHandler} from './ScrollKeybindingHandler.js'
 import type {ScrollBoxHandle} from '../ink/components/ScrollBox.js'
 import {AgentSessionTabs} from './AgentSessionTabs.js'
 import {call} from '../commands/start/start.js'
-import {IntakeStore,NativeIntakeSession,intakeWorkHoldReason,setIntakeWorkHold,type IntakeSnapshot,type IntakeMutation} from '../services/projectRecords/intakeStore.js'
+import {IntakeStorageError,IntakeStore,NativeIntakeSession,intakeWorkHoldReason,setIntakeWorkHold,type IntakeSnapshot,type IntakeMutation} from '../services/projectRecords/intakeStore.js'
 import {acquireSharedMutationLock,releaseSharedMutationLock} from '../test/sharedMutationLock.js'
 const configModule=await import('../utils/config.js')
 const originalColorLevel=chalk.level
@@ -154,12 +155,25 @@ test('fresh fields, editable details and confirmed context starts the next lead 
   }finally{ui.close()}
 })
 
+for(const width of [80,115,124,161])test('Elric is centered across terminal columns at '+width,async()=>{
+ const ui=await open(false,false,false,width,60,true)
+ try{
+  await wait(()=>ui.frame().includes('New project'))
+  ui.input.write('\x1b[1;5H');await wait(()=>ui.scroll()?.getScrollTop()===0)
+  const rows=ui.frame().split('\n').filter(line=>/[\uFF66-\uFF9D]/.test(line))
+  expect(rows.length).toBe(selectElricMask(width-2)!.mask.filter(row=>row.trim()).length)
+  const left=Math.min(...rows.map(row=>row.search(/\S/)))
+  const right=width-Math.max(...rows.map(row=>row.trimEnd().length))
+  expect(Math.abs(left-right)).toBeLessThanOrEqual(1)
+ }finally{ui.close()}
+})
+
 test('80x24 shows the complete unscaled graphic across wheel scrolling and native jump-to-bottom',async()=>{
   const ui=await open(false,false,false,80,24,true)
   try{
     await wait(()=>ui.frame().includes('New project'))
     ui.input.write('\x1b[1;5H');await wait(()=>ui.scroll()?.getScrollTop()===0)
-    const expected=renderElricMatrix(selectElricMask(78)!,0)+'\n'+formatStartupScreen(undefined,80,true,0,false)
+    const expected=renderElricMatrix(selectElricMask(78)!,0).split('\n').map(line=>'    '+line).join('\n')+'\n'+formatStartupScreen(undefined,80,true,0,false)
     const wanted=stripVTControlCharacters(expected).split('\n').map(line=>line.trimEnd()).filter(line=>line.trim())
     const seen=new Set<string>()
     const collect=()=>ui.frame().split('\n').forEach(line=>seen.add(line.trimEnd()))
@@ -234,6 +248,34 @@ test('Open saved project restores the saved question and Stop requires an explic
     ui.input.write('Fresh next answer');await Bun.sleep(30);ui.input.write('\r');await wait(()=>ui.frame().includes('What would a successful result look like?'))
     expect(ui.session.snapshot?.answers.needs).toBe('Fresh next answer');expect(Object.keys(ui.state().tasks)).toHaveLength(0)
   }finally{ui.close()}
+})
+
+test('unreadable projects offer a safe refresh and do not open another project',async()=>{
+ const storage=uiStore()
+ let scans=0,recoveries=0
+ storage.recover=async()=>{recoveries++}
+ storage.list=async()=>{
+  scans++
+  if(scans===1)throw Error('private path')
+  return scans===2?[{projectId:'11111111-1111-4111-8111-111111111111',unavailable:true,error:'READ'} as IntakeSnapshot]:[]
+ }
+ const ui=await open(false,false,false,80,24,true,storage,undefined,undefined,[],'--projects')
+ try{
+  await wait(()=>ui.frame().includes('Retry loading projects'))
+  expect(ui.stylesFor('Could not load local projects')).toContain(color('error','dark')('X').split('X')[0]!)
+  expect(ui.frame()).not.toContain('private path')
+  ui.input.write('\r')
+  await wait(()=>ui.frame().includes('Unavailable intake'))
+  expect(ui.frame()).toContain('Check folder access')
+  expect(ui.stylesFor('Check folder access')).toContain(color('warning','dark')('X').split('X')[0]!)
+  await chooseOption(ui,'Retry loading projects')
+  await wait(()=>ui.frame().includes('No saved intakes'))
+  expect(ui.stylesFor('No saved intakes')).toContain(color('suggestion','dark')('X').split('X')[0]!)
+  expect(ui.frame()).not.toContain('Unavailable intake')
+  expect(recoveries).toBe(2)
+  expect(ui.session.started).toBe(false)
+  expect(ui.deliveries()).toBe(0)
+ }finally{ui.close()}
 })
 
 test('Add API key opens native provider setup without creating intake or querying AI',async()=>{
@@ -422,6 +464,7 @@ async function savedPrdUI(requester:any,recoveredChange?:string,confirmDefault=f
   storage.prd=async request=>{
     const value=await storage.read(request.projectId)
     if(request.type==='prd_request')value.prdRequest={requestId:request.requestId,status:'requested',changeRequest:request.changeRequest||'',sourceDigest:'fixture'}
+    else if(request.type==='prd_failed')value.prdRequest!.failure=request.failure
     else if(request.type==='prd_candidate'){
       value.prd={revision:(value.prd?.revision||0)+1,commitSequence:1,content:request.draft!,sourceDigest:'fixture',meaningHash:'a'.repeat(64),approved:false,stale:false,projectionPending:false,file:'/ui-only/PRD.md',activationCount:0,records:[]}
       value.prdRequest!.status='done'
@@ -434,11 +477,23 @@ async function savedPrdUI(requester:any,recoveredChange?:string,confirmDefault=f
   await wait(()=>ui.frame().includes('New project'));ui.input.write('\x1b[B');await Bun.sleep(30);ui.input.write('\r')
   await wait(()=>ui.frame().includes('Open a saved intake'));ui.input.write('\r')
   await wait(()=>ui.frame().includes('Continue saved intake'));ui.input.write('\r')
+  if(recoveredChange!==undefined)return {ui,storage,id}
   await wait(()=>ui.frame().includes('Review your project context'))
   if(!confirmDefault)for(let i=0;i<4;i++){ui.input.write('\x1b[B');await Bun.sleep(30)}
   ui.input.write('\r')
   return {ui,storage,id}
 }
+
+for(const [columns,rows] of [[80,24],[100,26],[110,32]])test(`the saved draft and all five available actions fit at ${columns}x${rows}`,async()=>{
+  const {ui}=await savedPrdUI(async()=>uiPrd(),undefined,true,undefined,[],columns,rows)
+  try{
+    await wait(()=>ui.frame().includes('Review PRD · revision 1'))
+    for(const label of ['PRD actions','Approve this PRD','Request changes','Generate a new draft','Back to home','Back to saved context','Saved locally','Enter select']){
+      expect(ui.frame(),label).toContain(label)
+    }
+    expect(ui.stylesFor('Saved locally')).toContain(color('success','dark')('X').split('X')[0]!)
+  }finally{ui.close()}
+})
 
 for(const [columns,rows] of [[100,30],[80,24],[140,40]])test(`PRD questions focus an available action and remain readable at ${columns}x${rows}`,async()=>{
   let calls=0
@@ -548,11 +603,96 @@ test('Stop aborts pending PRD generation and discards late output',async()=>{
   }finally{ui.close()}
 })
 
+test('a draft citing absent input offers a new request instead of a local save loop',async()=>{
+  const {ui}=await savedPrdUI(async()=>{
+    const draft=uiPrd()
+    draft.requirements[0]!.sourceFields=['notes']
+    return draft
+  },undefined,true)
+  try{
+    await wait(()=>ui.frame().includes('invalid format'))
+    expect(ui.session.pending).toBeUndefined()
+    expect(ui.frame()).toContain('Generate a new draft')
+    expect(ui.frame()).not.toContain('retry original save')
+    await chooseOption(ui,'Back to home')
+    await wait(()=>ui.frame().includes('Open saved project'))
+  }finally{ui.close()}
+})
+
+test('stale review writes offer a way home without replaying the rejected operation',async()=>{
+  let attempts=0
+  const {ui}=await savedPrdUI(async()=>uiPrd(),undefined,true,store=>{
+    const prd=store.prd.bind(store)
+    store.prd=async input=>{
+      if(input.type==='prd_candidate'){attempts++;throw new IntakeStorageError('STALE_PRD','stale')}
+      return prd(input)
+    }
+  })
+  try{
+    await wait(()=>ui.frame().includes('The saved project changed'))
+    expect(ui.frame()).not.toContain('retry original save')
+    ui.input.write('\x12');await Bun.sleep(40)
+    expect(attempts).toBe(1)
+    await chooseOption(ui,'Back to home')
+    await wait(()=>ui.frame().includes('Open saved project'))
+  }finally{ui.close()}
+})
+
+test('a failed change and unresolved questions stay distinct after reopening at 80 columns',async()=>{
+  const changes:string[]=[]
+  const requester=async(_:unknown,change:string)=>{
+    changes.push(change)
+    if(changes.length===2)throw new Error('429 tester_allowance_exhausted private-provider-body')
+    return changes.length===1?{...uiPrd(),openQuestions:['Which name?','Which hours?']}:uiPrd()
+  }
+  const {ui,storage,id}=await savedPrdUI(requester,undefined,true,undefined,[],80,24)
+  try{
+    await wait(()=>ui.frame().includes('Which hours?'))
+    await chooseOption(ui,'Request changes')
+    await wait(()=>ui.frame().includes('What should change?'))
+    ui.input.write('Oak Bakery, 9 to 5');await Bun.sleep(40);ui.input.write('\r')
+    await wait(()=>ui.session.snapshot?.prdRequest?.failure==='allowance'&&ui.frame().includes('cannot cover'))
+    expect(ui.frame()).not.toContain('private-provider-body')
+  }finally{ui.close()}
+  const reopened=await open(false,false,false,80,24,true,storage,undefined,requester,[],'--project '+id)
+  try{
+    await wait(()=>reopened.frame().includes('cannot cover'))
+    const frame=reopened.frame()
+    expect(frame).toContain('Approval needs 2 more answers')
+    expect(frame).toContain('Which hours?')
+    for(const [label,role] of [
+      ['cannot cover','error'],['A draft request is unfinished','warning'],
+      ['Approval needs','warning'],['Questions to answer','warning'],
+      ['No automatic retry','suggestion'],['Saved locally','success'],
+      ['Which hours?','text'],['Request changes','success'],
+    ] as const){
+      const code=color(role,'dark')('X').split('X')[0]!
+      expect(code.length).toBeGreaterThan(0)
+      expect(reopened.stylesFor(label,label==='Request changes'),label).toContain(code)
+    }
+    expect(frame).toMatch(/[›❯>]\s+Request changes/)
+    expect(frame).not.toContain('Approve this PRD')
+    expect(frame).not.toContain('Build this project')
+    expect(frame).not.toContain('private-provider-body')
+    expect(changes).toEqual(['','Oak Bakery, 9 to 5'])
+    await chooseOption(reopened,'Generate a new draft')
+    await wait(()=>reopened.frame().includes('Review PRD · revision 2'))
+    expect(reopened.stylesFor('Review PRD')).toContain(color('success','dark')('X').split('X')[0]!)
+    expect(reopened.stylesFor('Review and approve')).toContain(color('suggestion','dark')('X').split('X')[0]!)
+    expect(changes).toEqual(['','Oak Bakery, 9 to 5','Oak Bakery, 9 to 5'])
+    expect(reopened.frame()).not.toContain('cannot cover')
+    expect(reopened.deliveries()).toBe(0)
+  }finally{reopened.close()}
+})
+
 test('reopened unfinished PRD request requires explicit generation and preserves saved owner change',async()=>{
   const changes:string[]=[]
   const {ui,storage,id}=await savedPrdUI(async(_snapshot:any,change:string)=>{changes.push(change);return uiPrd()},'Also show hours')
   try{
     await wait(()=>ui.frame().includes('A draft request is unfinished'));expect(changes).toEqual([])
+    expect(ui.frame()).toContain('cause is unknown')
+    expect(ui.stylesFor('cause is unknown')).toContain(color('warning','dark')('X').split('X')[0]!)
+    expect(ui.frame()).toContain('No automatic retry')
     await chooseOption(ui,'Generate a new draft')
     await wait(()=>ui.frame().includes('Review PRD · revision 1'))
     expect(changes).toEqual(['Also show hours']);expect((await storage.read(id)).prdRequest?.changeRequest).toBe('Also show hours');expect(ui.done()).toBe(false)
@@ -598,6 +738,12 @@ test('confirmed matching-session answers are saved and included in the automatic
  const initial={idea:'Bakery plan',needs:'No payments',success:'Readable on a phone',helpers:'1'}
  const messages=[{type:'user',isMeta:true,message:{content:'AMIRAHCO project context — confirmed by the user for the lead conversation.\n\nUser-provided project data:'+JSON.stringify(projectContext(initial))}},{type:'assistant',message:{content:[{type:'tool_use',name:'AskUserQuestion',id:'context-question'}]}},{type:'user',message:{content:[{type:'tool_result',tool_use_id:'context-question',content:'Owner answered'}]},toolUseResult:{questions:[{question:'What should ordering do?'}],answers:{'What should ordering do?':'Just a mockup, no payments'}}}] as Message[]
  let seen:any
- const {ui,id,storage}=await savedPrdUI(async snapshot=>{seen=snapshot;return uiPrd()},undefined,true,undefined,messages)
- try{await wait(()=>ui.frame().includes('Review PRD · revision 1'));expect(seen.answers.notes).toContain('Just a mockup, no payments');expect((await storage.read(id)).answers.notes).toContain('What should ordering do?');expect(ui.deliveries()).toBe(0)}finally{ui.close()}
+ let sent:string|undefined='unverified'
+ const {ui,id,storage}=await savedPrdUI(async snapshot=>{seen=snapshot;return uiPrd()},undefined,true,store=>{
+  const read=store.read.bind(store),save=store.save.bind(store)
+  const earlier=JSON.stringify({version:1,inputHash:clarificationInputHash(initial),status:'skipped',attempts:0,questions:[],responses:{}})
+  store.read=async id=>{const value=await read(id);value.clarification??=earlier;return value}
+  store.save=async input=>{if(input.type==='save')sent=input.clarification;return save(input)}
+ },messages)
+ try{await wait(()=>ui.frame().includes('Review PRD · revision 1'));expect(sent).toBeUndefined();expect(seen.answers.notes).toContain('Just a mockup, no payments');expect((await storage.read(id)).answers.notes).toContain('What should ordering do?');expect(ui.deliveries()).toBe(0)}finally{ui.close()}
 })

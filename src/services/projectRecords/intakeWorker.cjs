@@ -172,7 +172,7 @@ function transaction(id,request,body) {
       const head=c.prepare("SELECT changed_seq FROM head_refs WHERE project_id=? AND head_kind='intake_state'").get(id)
       if((head?.changed_seq||0)!==request.expectedSequence)fail('STALE','A newer saved intake exists; reopen before changing it.')
     }
-    const observation=request.origin==='application'||request.type==='prd_candidate'||['submission_intent','run_binding','artifact','check','incident','lesson'].includes(request.type)||(request.type==='review'&&request.independence==='self_check')
+    const observation=request.origin==='application'||request.type==='prd_candidate'||request.type==='prd_failed'||['submission_intent','run_binding','artifact','check','incident','lesson'].includes(request.type)||(request.type==='review'&&request.independence==='self_check')
     c.prepare('INSERT INTO owner_refs VALUES (?,?,?,?,?,NULL,NULL,?,?,?)').run(id,owner,`native-intake:${request.sessionId}:${request.operationId}`,request.type==='publication_receipt'?'app_projection_writer':'native_intake_input',request.sessionId,now,request.type==='publication_receipt'?'deterministic_recovery':observation?'application_observation_not_owner_approval':'local_owner_input_not_native_capture',seq)
     c.prepare('INSERT INTO operations VALUES (?,?,?,?,?,?,?,\'prepared\',NULL,NULL,?)').run(id,request.operationId,request.type,owner,fingerprint,canonical({sequence:request.expectedSequence,...(request.type.startsWith('prd_')?{plan_revision:request.expectedPlanRevision,request_id:request.requestId}:request.type==='activate'?{plan_revision:request.expectedPlanRevision}:{})}),request.type.startsWith('prd_')?'prd_review':request.type==='activate'?'activation':'intake',now)
     const context={c,seq,owner,now,record(kind,recordId,value,scope,links=[]) {
@@ -365,6 +365,11 @@ function writePrd(request){
       return {projectId:id,requestId:request.requestId,sequence:seq}
     }
     if(!intent||intent.requestId!==request.requestId||intent.sourceDigest!==digest)fail('STALE_PRD','The proposal request was superseded or its saved inputs changed.')
+    if(request.type==='prd_failed'){
+      if(intent.status!=='requested'||intent.failure)fail('PRD_REQUEST','This request is no longer waiting for a response.')
+      record('decision',requestRow.record_id,{...intent,failure:request.failure},['prd_request',id],[{id:requestRow.record_id,revision:requestRow.revision,relation:'base'}])
+      return {projectId:id,requestId:request.requestId,sequence:seq}
+    }
     if(request.type==='prd_approve'){
       if(!current||before.prd.stale||prdState(c,id,before).prd.projectionPending||intent.status!=='done')fail('PRD_REVIEW','Review the current, fully saved PRD; a newer change or publication is pending.')
       if(request.reviewedMeaningHash!==prior.scope_fingerprint)fail('STALE_PRD','Approval does not match the exact reviewed meaning.')
@@ -373,7 +378,7 @@ function writePrd(request){
       record('approval',uuid(),{decision:'grant',reviewed_meaning_sha256:prior.scope_fingerprint,review_mode:'owner'},['approval',id],[{id:current.record_id,revision:current.revision,relation:'approves'},{...review,relation:'sourced_from'}])
       return {projectId:id,planRevision:current.revision,buildAuthorized:false}
     }
-    if(request.type!=='prd_candidate'||intent.status!=='requested')fail('PRD_REQUEST','A completed draft request cannot be reused for a different candidate.')
+    if(request.type!=='prd_candidate'||intent.status!=='requested'||intent.failure)fail('PRD_REQUEST','A closed draft request cannot be reused for a different candidate.')
     const changes=prdChangeRefs(c,id,current)
     if(intent.changeRequest)changes.push({id:requestRow.record_id,revision:requestRow.revision,text:intent.changeRequest})
     if(changes.length>32||Buffer.byteLength(changes.map(r=>r.text).join('\n'),'utf8')>16384)fail('PRD_SOURCE_LIMIT','PRD source history exceeds 32 changes / 16 KiB; nothing was omitted.')

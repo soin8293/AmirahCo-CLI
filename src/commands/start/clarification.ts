@@ -1,6 +1,58 @@
 import {createHash} from 'node:crypto'
 import {z} from 'zod'
 
+export const failureCode=z.enum([
+  'allowance','rate','expired','revoked','auth','model','limit','format',
+  'capacity','provider','connection','timeout','interrupted','unknown',
+])
+export type FailureCode=z.infer<typeof failureCode>
+
+const failureMessages:Record<FailureCode,string>={
+  allowance:'Your tester allowance cannot cover this request. Waiting does not replenish it. Request a review or change keys.',
+  rate:'The tester request rate is temporarily limited. Wait before trying again.',
+  expired:'Tester access has expired. Request a review or use another key.',
+  revoked:'This tester key was revoked. Request a replacement or change keys.',
+  auth:'AI authentication failed. Check your key and access under Add API key.',
+  model:'The model or routing profile is unavailable. Check Settings or contact the provider.',
+  limit:'The AI reached its output limit. Try a smaller request. For safety, nothing incomplete was saved.',
+  format:'The AI reply had an invalid format. Request a fresh response.',
+  capacity:'The provider reported a capacity or quota limit. Check usage before retrying.',
+  provider:'The AI service is unavailable. Try again later.',
+  connection:'Could not reach the AI service. Check your connection and provider settings.',
+  timeout:'The AI request timed out. Check your connection before retrying.',
+  interrupted:'The AI request was interrupted. Check your saved work before retrying.',
+  unknown:'The AI request could not finish. The cause is unknown. Check your connection and settings.',
+}
+
+export function failureMessage(code:FailureCode):string {
+  return failureMessages[failureCode.safeParse(code).data ?? 'unknown']
+}
+
+export function classifyFailure(error:unknown):FailureCode {
+  if(error instanceof SyntaxError||error instanceof z.ZodError)return 'format'
+  const value=error as {status?:unknown;code?:unknown;message?:unknown;name?:unknown;error?:{code?:unknown;error?:{code?:unknown}}}|null
+  const message=[value?.code,value?.error?.code,value?.error?.error?.code,value?.name,value?.message,typeof error==='string'?error:''].filter(s=>typeof s==='string').join(' ')
+  const status=Number(value?.status)
+  if(/tester_allowance_exhausted/i.test(message))return 'allowance'
+  if(/tester_rate_limited/i.test(message))return 'rate'
+  if(/tester_(?:access|key|grant|allowance)_expired|tester access has expired/i.test(message))return 'expired'
+  if(/tester_(?:access|key|grant)_revoked|tester key was revoked/i.test(message))return 'revoked'
+  if(/profile.*not found|model.*not found|model.*not available|unknown model|no enabled models|cannot switch to another model or route/i.test(message))return 'model'
+  if(/output limit|max_tokens limit/i.test(message))return 'limit'
+  if(/malformed response/i.test(message))return 'format'
+  if(status===401||status===403||/\b(401|403|unauthorized|authentication)\b|invalid.api.key|missing.api.key/i.test(message))return 'auth'
+  if(status===429||status===402||/\b(429|quota|credits|rate.limit|exhaust)/i.test(message))return 'capacity'
+  if(status===408||status===504||/timeout|timed out|ETIMEDOUT/i.test(message))return 'timeout'
+  if(/abort|interrupted/i.test(message))return 'interrupted'
+  if((status>=500&&status<600)||/\b50[0-3]\b|overloaded|provider is temporarily unavailable/i.test(message))return 'provider'
+  if(/network|ECONN|ENOTFOUND|EAI_AGAIN|fetch failed|transport error|connection error|could not connect|endpoint was not found/i.test(message))return 'connection'
+  return 'unknown'
+}
+
+export function clarificationFailureMessage(error:unknown):string {
+  return failureMessage(classifyFailure(error))
+}
+
 const factKeys=['idea','needs','success','notes'] as const
 const question=z.object({
   intent:z.string().regex(/^[a-z][a-z0-9_-]{1,47}$/),
@@ -18,7 +70,7 @@ export const clarificationState=z.object({
   status:z.enum(['requested','ready','done','skipped','held']),
   attempts:z.number().int().min(0).max(2),requestId:z.string().uuid().optional(),
   questions:z.array(question).max(3),responses:z.record(z.string(),rawAnswer),
-  responseId:z.string().max(256).optional(),
+  responseId:z.string().max(256).optional(),failure:failureCode.optional(),
 }).strict().refine(value=>questionBatch.safeParse({questions:value.questions}).success,'Saved question intents must be unique.').refine(value=>Object.keys(value.responses).every(key=>value.questions.some(q=>q.intent===key)),'Answers must refer to a saved question.')
 export type ClarificationState=z.infer<typeof clarificationState>
 export type QuestionBatch=z.infer<typeof questionBatch>
@@ -45,19 +97,6 @@ export function decodeQuestions(text:string,facts:Record<string,unknown>):Questi
   return result
 }
 
-export function clarificationFailureMessage(error:unknown):string {
-  const message=error instanceof Error?error.message:''
-  const status=typeof error==='object'&&error!==null?'status' in error?Number(error.status):0:0
-  if(/tester_allowance_exhausted/.test(message))return 'The remaining tester allowance cannot cover this request. Waiting or sending continue does not replenish it. Use another configured connection or request an allowance review; saved answers remain intact.'
-  if(/tester_rate_limited/.test(message))return 'The tester request rate is temporarily limited. Wait for the retry countdown before sending another request; saved answers remain intact.'
-  if(/profile.*not found|model.*not found|unknown model/i.test(message))return 'The selected model or routing profile is unavailable. Choose an available model in Settings, then retry.'
-  if(/output limit/i.test(message))return 'The AI response reached its output limit. Request a more compact response or retry; nothing incomplete was saved.'
-  if(status===401||status===403||/\b(401|403|unauthorized|authentication)\b/i.test(message))return 'Your AI connection rejected authentication. Check the selected connection in Settings, then retry.'
-  if(status===429||/\b(429|quota|credits|rate.limit|exhaust)/i.test(message))return 'Your AI provider is temporarily out of capacity or credits. Retry when access is available, or continue without AI.'
-  if(/timeout|timed out|aborted/i.test(message))return 'Generating questions timed out. You can retry or continue without AI.'
-  if(error instanceof SyntaxError||error instanceof z.ZodError)return 'The AI returned questions in an unreadable format. Retry to request a fresh set.'
-  return 'The AI connection could not finish generating questions. You can retry or continue without AI.'
-}
 
 export function clarificationPrompt(data:Record<string,unknown>){
   const facts=intakeFacts(data),serialized=JSON.stringify(facts)

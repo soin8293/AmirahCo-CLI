@@ -60,7 +60,7 @@ export function TesterAccessSetup({ onBack, onOtherProvider, onConnected, connec
     })}
   }
   return <Box flexDirection="column">
-    <Text bold>Add API key</Text>
+    <Text bold color="brand">Add API key</Text>
     {mode === 'choose' ? <Select options={[
       {value:'account',label:'Sign in for tester access',description:'Use Google to request access or check your approval'},
       {value:'tester',label:'Paste API key',description:'Connect an AmirahCo tester key directly'},
@@ -76,8 +76,8 @@ export function TesterAccessSetup({ onBack, onOtherProvider, onConnected, connec
       <Text dimColor>Partner access may send your prompts and relevant project files to Heabsy or Inferbase. Access has a limited allowance.</Text>
       {busy?<><LoadingState message="Checking your tester account…" subtitle="Complete Google sign-in in your browser · Esc cancels"/>
         {browserUrl&&<Text dimColor>Sign-in link: {browserUrl}</Text>}</>:<>
-        {accountStatus==='pending'&&<Text>Your request is awaiting AmirahCo approval. You can come back later and check your access.</Text>}
-        {accountStatus==='revoked'&&<Text>Tester access is not active. Contact AmirahCo to review your access.</Text>}
+        {accountStatus==='pending'&&<Text color="warning">Your request is awaiting AmirahCo approval. You can come back later and check your access.</Text>}
+        {accountStatus==='revoked'&&<Text bold color="error">Tester access is not active. Contact AmirahCo to review your access.</Text>}
         {error&&<Text color="error">{error}</Text>}
         <Select hideIndexes={true} options={[{value:'check',label:'Sign in and check access'},{value:'back',label:'Back'}]}
           onChange={value=>{if(value==='check')void signIn();else onBack()}}/>

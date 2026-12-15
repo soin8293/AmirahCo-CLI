@@ -44,6 +44,17 @@ test.each(['network','quota'] as const)('native %s failure cannot cause a second
   expect(calls).toBe(1);expect(caught).toBeDefined();expect(isOpenAIRequestNonReplayable(caught)).toBe(true)
 })
 
+test.each([['tester_allowance_exhausted','allowance'],['tester_rate_limited','rate'],['tester_access_expired','expired'],['tester_key_revoked','revoked']] as const)('preserves %s through native error conversion',async(code,category)=>{
+ const {getAssistantMessageFromError,startsWithApiErrorPrefix}=await import('./errors.js')
+ const {classifyFailure}=await import('../../commands/start/clarification.js')
+ fakeFetch(async()=>Response.json({error:{type:'tester_access_error',message:code,code}},{status:category==='expired'||category==='revoked'?403:429}))
+ const error=await client().beta.messages.create(params).catch(reason=>reason)
+ const reply=getAssistantMessageFromError(error,params.model)
+ const text=reply.message.content.map(block=>block.type==='text'?block.text:'').join('')
+ expect(classifyFailure(new Error(text))).toBe(category)
+ expect(startsWithApiErrorPrefix(text)).toBe(true)
+})
+
 test('pre-admission rate limit uses native countdown and retries the same action once',async()=>{
   const {withRetry}=await import('./withRetry.js')
   const seen:RequestInit[]=[]

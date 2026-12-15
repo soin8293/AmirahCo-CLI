@@ -229,6 +229,36 @@ test('typed project records bind run, artifact, check, review, acceptance, incid
  }finally{await store.close()}
 })
 
+test('failed PRD requests preserve changes and fence late replies across restart',async()=>{
+ const root=await fixture(),id=randomUUID();let store=new IntakeStore(root)
+ try{
+  await store.save(mutation(id))
+  const prior=await store.prd(await prdRequest(store,id))
+  await approvePrd(store,id)
+  const pending=await prdRequest(store,id,'Show hours')
+  const {draft:unused,...base}=pending
+  const failure={...base,type:'prd_failed',operationId:randomUUID(),failure:'allowance'}
+  await assert.rejects(async()=>store.prd({...failure,failure:'raw provider detail'}))
+  await store.prd(failure)
+  await store.close()
+  store=new IntakeStore(root)
+  const saved=await store.read(id)
+  assert.equal(saved.prdRequest.failure,'allowance')
+  assert.equal(saved.prdRequest.changeRequest,'Show hours')
+  assert.equal(saved.prd.revision,prior.prd.revision)
+  assert.equal(saved.prd.approved,false)
+  assert.equal(saved.activation,undefined)
+  await assert.rejects(store.prd(pending),{code:'PRD_REQUEST'})
+  await assert.rejects(approvePrd(store,id),{code:'PRD_REVIEW'})
+  const next=await prdRequest(store,id,saved.prdRequest.changeRequest)
+  await assert.rejects(store.prd({...failure,operationId:randomUUID()}),{code:'STALE_PRD'})
+  const updated=await store.prd(next)
+  assert.equal(updated.prd.revision,2)
+  assert.equal(updated.prdRequest.failure,undefined)
+  assert.deepEqual(updated.prd.ownerChanges,['Show hours'])
+ }finally{await store.close()}
+})
+
 test('PRD records, bidirectional criterion links and exact Markdown persist; approval never activates work',async()=>{
  const root=await fixture(),id=randomUUID();let store=new IntakeStore(root)
  try{

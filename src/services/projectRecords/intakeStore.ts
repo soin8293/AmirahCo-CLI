@@ -178,10 +178,10 @@ export class NativeIntakeSession {
     return this.perform({projectId:this.projectId,operationId:randomUUID(),sessionId:this.sessionId,type:'save',expectedSequence:this.snapshot?.sequence||0,answers,step,phase,create:!this.snapshot,...(clarification===undefined?{}:{clarification}),...(origin==='application'?{origin}:{})})
   }
   async retry(){if(!this.pending)throw new IntakeStorageError('PENDING','No original save is pending.');if('requestId' in this.pending&&this.stopped)throw new IntakeStorageError('STOPPED','Resume the saved intake before retrying a PRD operation.');const original=this.pending;await this.store.recover();return this.perform(original)}
-  prd(type:PrdMutation['type'],requestId:string,changeRequest?:string,draft?:PrdDraft){
+  prd(type:PrdMutation['type'],requestId:string,changeRequest?:string,draft?:PrdDraft,failure?:PrdMutation['failure']){
     if(this.stopped||this.snapshot?.stopped)throw new IntakeStorageError('STOPPED','Resume the saved intake before changing or approving its PRD.')
     if(!this.snapshot||this.pending)throw new IntakeStorageError('PENDING','Save or reconcile the original intake first.')
-    return this.perform({projectId:this.projectId,operationId:randomUUID(),sessionId:this.sessionId,type,requestId,...(type==='prd_approve'?{reviewedMeaningHash:this.snapshot.prd?.meaningHash}:{}),expectedSequence:this.snapshot.sequence,expectedPlanRevision:this.snapshot.prd?.revision||0,...(changeRequest===undefined?{}:{changeRequest}),...(draft===undefined?{}:{draft})})
+    return this.perform({projectId:this.projectId,operationId:randomUUID(),sessionId:this.sessionId,type,requestId,...(failure?{failure}:{}),...(type==='prd_approve'?{reviewedMeaningHash:this.snapshot.prd?.meaningHash}:{}),expectedSequence:this.snapshot.sequence,expectedPlanRevision:this.snapshot.prd?.revision||0,...(changeRequest===undefined?{}:{changeRequest}),...(draft===undefined?{}:{draft})})
   }
   activate(workspaceRoot:string,capabilityProfileDigest:string){
     if(this.stopped||this.snapshot?.stopped)throw new IntakeStorageError('STOPPED','Resume the saved project before Build.')

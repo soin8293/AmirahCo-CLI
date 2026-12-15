@@ -11,7 +11,8 @@ export function MatrixElric({ maxRows = Infinity }: { maxRows?: number }) {
   const [ref, time] = useAnimationFrame(reduced ? null : 180)
   const mask = selectElricMask(Math.max(0, columns - 2), maxRows)
   const frame = reduced ? 0 : Math.floor(time / 180)
-  return <Box ref={ref} flexDirection="column" flexShrink={0}>
+  const inset = Math.max(0, Math.floor((columns - (mask?.columns ?? 5)) / 2))
+  return <Box ref={ref} flexDirection="column" flexShrink={0} paddingLeft={inset}>
     <Text wrap="truncate-end">{mask ? renderElricMatrix(mask, frame, theme.startsWith('light')) : 'Elric'}</Text>
   </Box>
 }

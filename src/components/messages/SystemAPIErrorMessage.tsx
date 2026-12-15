@@ -33,7 +33,7 @@ export function SystemAPIErrorMessage({ message, verbose }: Props) {
   if (compact) {
     return (
       <MessageResponse>
-        <Text dimColor>
+        <Text color="warning">
           {briefAPIErrorReason(error)} — retrying in {retryInSecondsLive}s
           {'…'} (attempt {retryAttempt}/{maxRetries})
         </Text>
@@ -52,7 +52,7 @@ export function SystemAPIErrorMessage({ message, verbose }: Props) {
             : formatted}
         </Text>
         {truncated && <CtrlOToExpand />}
-        <Text dimColor>
+        <Text color="warning">
           Retrying in {retryInSecondsLive}{' '}
           {retryInSecondsLive === 1 ? 'second' : 'seconds'}
           {'…'} (attempt {retryAttempt}/{maxRetries})

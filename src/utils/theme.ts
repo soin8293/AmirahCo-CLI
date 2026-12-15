@@ -6,7 +6,7 @@ export type Theme = {
   bashBorder: string
   claude: string
   claudeShimmer: string // Lighter version of claude color for shimmer effect
-  // AmirahCo CLI brand accent (gitlawb orange). Values MUST be rgb() strings in
+  // AmirahCo CLI brand accent. Values MUST be rgb() strings in
   // truecolor themes — spinner shimmer/stall interpolation parses them with
   // parseRGB, which silently fails on hex.
   brand: string
@@ -653,12 +653,13 @@ export function getTheme(themeName: ThemeName): Theme {
   const ansi = themeName.endsWith('ansi')
   const accent = ansi ? 'ansi:green' : light ? 'rgb(4,120,87)' : 'rgb(16,185,129)'
   const glow = ansi ? 'ansi:greenBright' : light ? 'rgb(6,95,70)' : 'rgb(110,231,183)'
-  const text = ansi ? light ? 'ansi:black' : 'ansi:greenBright' : light ? 'rgb(2,44,34)' : 'rgb(209,250,229)'
+  const text = ansi ? light ? 'ansi:black' : 'ansi:white' : light ? 'rgb(2,44,34)' : 'rgb(209,250,229)'
   const muted = ansi ? 'ansi:green' : light ? 'rgb(4,95,70)' : 'rgb(110,170,147)'
   const background = ansi ? light ? 'ansi:white' : 'ansi:black' : light ? 'rgb(240,253,244)' : 'rgb(4,20,15)'
   const panel = ansi ? light ? 'ansi:white' : 'ansi:black' : light ? 'rgb(220,252,231)' : 'rgb(6,45,32)'
   const selected = ansi ? 'ansi:green' : light ? 'rgb(167,243,208)' : 'rgb(6,78,59)'
-  const theme = {...getBaseTheme(themeName)}
+  const base = getBaseTheme(themeName)
+  const theme = {...base}
   for (const key of Object.keys(theme) as (keyof Theme)[]) {
     theme[key] = key.toLowerCase().includes('shimmer') ? glow : accent
   }
@@ -670,7 +671,12 @@ export function getTheme(themeName: ThemeName): Theme {
     bashMessageBackgroundColor:panel, memoryBackgroundColor:panel,
     diffAddedDimmed:muted, diffRemovedDimmed:muted,
     diffAddedWord:selected, diffRemovedWord:selected,
-    rate_limit_empty:panel, error:text, warning:glow,
+    rate_limit_empty:panel,
+    error:base.error,
+    warning:light ? ansi ? 'ansi:magenta' : 'rgb(137,83,0)' : base.warning,
+    warningShimmer:base.warningShimmer,
+    success:themeName.endsWith('daltonized') || ansi ? base.success : accent,
+    suggestion:ansi ? base.suggestion : light ? 'rgb(0,88,130)' : 'rgb(125,211,252)',
   })
   emeraldThemes.set(themeName,theme)
   return theme

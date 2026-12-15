@@ -6,9 +6,9 @@ import {requestPersonalizedQuestions} from './personalizedQuestions.js'
 import {sessionContextNotes} from './sessionContextNotes.js'
 import type {Message} from '../../types/message.js'
 import {QuestionLoading} from './QuestionLoading.js'
-import {clarificationFailureMessage} from './clarification.js'
+import {classifyFailure,failureMessage} from './clarification.js'
 import {requestPrd} from './prd.js'
-import {prdDraft,prdPrompt,type PrdRequester} from './prdContract.js'
+import {parseDraftReply,prdPrompt,type PrdRequester} from './prdContract.js'
 import {Box,Text,useInput} from '../../ink.js'
 import {Select} from '../../components/CustomSelect/index.js'
 import TextInput from '../../components/TextInput.js'
@@ -26,7 +26,7 @@ import reconciler from '../../ink/reconciler.js'
 import {useRegisterKeybindingContext} from '../../keybindings/KeybindingContext.js'
 import {useKeybindings} from '../../keybindings/useKeybinding.js'
 import {useShortcutDisplay} from '../../keybindings/useShortcutDisplay.js'
-import {IntakeStore,NativeIntakeSession,intakeStateRoot,intakeAnswers,setIntakeWorkHold,type IntakeSnapshot} from '../../services/projectRecords/intakeStore.js'
+import {IntakeStorageError,IntakeStore,NativeIntakeSession,intakeStateRoot,intakeAnswers,setIntakeWorkHold,type IntakeSnapshot} from '../../services/projectRecords/intakeStore.js'
 import {starterCapabilityProfileDigest} from '../../services/projectRecords/integrationContract.js'
 import {admitFoundry,bindFoundryActivation,checkCoordinationStop} from '../../services/projectRecords/foundryBridge.js'
 import {getBundledWorkflowPaths} from '../../services/projectRecords/workflowPaths.js'
@@ -35,7 +35,7 @@ import {resolveWorkflowPython,runtimeCommand} from '../../services/projectRecord
 const Done=createContext<LocalJSXCommandOnDone>(()=>{})
 const ContextMessages=createContext<readonly Message[]>([])
 const STEP={access:14,home:0,idea:1,needs:2,success:3,notes:4,helpers:5,review:6,edit:7,name:8,folder:9,projects:10,recovery:11,clarification:12,prd:13}
-type SessionUI={session:NativeIntakeSession;busy:boolean;error:string;status:string;permissionMode:string;model:string;requester:PersonalizedRequester;prdRequester:PrdRequester;abortAI:{current:AbortController|null};receivedStop:()=>void;run:(work:()=>Promise<IntakeSnapshot>,after:()=>void)=>Promise<void>;retry:()=>void;reset:()=>void}
+type SessionUI={session:NativeIntakeSession;busy:boolean;error:string;status:string;permissionMode:string;model:string;requester:PersonalizedRequester;prdRequester:PrdRequester;abortAI:{current:AbortController|null};receivedStop:()=>void;run:(work:()=>Promise<IntakeSnapshot>,after:()=>void)=>Promise<void>;retry?:()=>void;reset:()=>void}
 const Session=createContext<SessionUI>(null!)
 function answers(data:Record<string,unknown>){return intakeAnswers.parse(Object.fromEntries(['idea','needs','success','notes','helpers','name','folder'].filter(key=>data[key]!==undefined).map(key=>[key,data[key]])))}
 function DraftStatus(){
@@ -51,9 +51,13 @@ function DraftStatus(){
       // Stop does not pretend that the current unsubmitted field was saved.
       void state.run(()=>state.session.stop(state.session.snapshot?.answers||{},state.session.snapshot?.step||1),()=>wizard.goToStep(STEP.recovery))
     },
-    'intake:retry':()=>{if(state.error)state.retry()},
+    'intake:retry':()=>{if(state.error&&!state.busy)state.retry?.()},
   },{context:'Intake'})
-  return <Box flexDirection="column">{state.status&&<Text dimColor>{state.status}</Text>}{state.error&&<Text color="error">{state.error} · {retryKey} retry original save</Text>}<Text dimColor>{state.busy?'Saving locally… Stop remains available.':`${stopKey} stop · Enter ${wizard.currentStepIndex===STEP.prd?'select':'saves answers'}`}</Text></Box>
+  return <Box flexDirection="column">
+    {state.status&&<Text color={state.session.isStopped||state.error?'warning':'success'}>{state.status}</Text>}
+    {state.error&&<Text bold color="error">{state.error}{state.retry&&` · ${retryKey} retry original save`}</Text>}
+    <Text color={state.busy?'suggestion':'inactive'}>{state.busy?'Saving locally… Stop remains available.':`${stopKey} stop · Enter ${wizard.currentStepIndex===STEP.prd?'select':'saves answers'}`}</Text>
+  </Box>
 }
 function Guide({onDone,provided,requester,prdRequester,permissionMode,model,resumeTarget,chooseProject}:{onDone:LocalJSXCommandOnDone;provided?:NativeIntakeSession;requester:PersonalizedRequester;prdRequester:PrdRequester;permissionMode:string;model:string;resumeTarget?:string;chooseProject?:boolean}){
   const abortAI=useRef<AbortController|null>(null)
@@ -61,9 +65,9 @@ function Guide({onDone,provided,requester,prdRequester,permissionMode,model,resu
     return provided||new NativeIntakeSession(new IntakeStore(intakeStateRoot()),getSessionId())
   })
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[status,setStatus]=useState('')
-  const retryWork=useRef<()=>Promise<void>>(()=>Promise.resolve())
+  const retryWork=useRef<(()=>Promise<void>)|null>(null)
   const run=async(work:()=>Promise<IntakeSnapshot>,after:()=>void)=>{
-    setBusy(true);setError('')
+    setBusy(true);setError('');retryWork.current=null
     try{
       const saved=await work()
       let shortcut=true
@@ -74,14 +78,17 @@ function Guide({onDone,provided,requester,prdRequester,permissionMode,model,resu
       // Native keyboard handlers must commit with the step after an async save.
       reconciler.flushSyncFromReconciler(()=>{setBusy(false);after()})
     }catch(failure){
-      retryWork.current=()=>run(()=>session.pending?session.retry():work(),after)
-      reconciler.flushSyncFromReconciler(()=>{setError(failure instanceof Error?failure.message:'Save unavailable. Current input remains unsaved.');setBusy(false)})
+      const stale=failure instanceof IntakeStorageError&&['STALE','STALE_PRD','STALE_CONTEXT','CONFLICT','PRD_REQUEST'].includes(failure.code)
+      if(!stale)retryWork.current=()=>run(()=>session.pending?session.retry():work(),after)
+      const message=stale?'The saved project changed. Copy any unsaved text, then reopen it from Open saved project.'
+        :failure instanceof Error?failure.message:'Save unavailable. Current input remains unsaved.'
+      reconciler.flushSyncFromReconciler(()=>{setStatus('');setError(message);setBusy(false)})
     }finally{setBusy(false)}
   }
   useEffect(()=>()=>{abortAI.current?.abort();void session.store.close()},[session])
-  return <Session.Provider value={{session,busy,error,status,permissionMode,model,requester,prdRequester,abortAI,receivedStop:()=>setStatus('Stop received · capture pending; not yet saved'),run,retry:()=>{void retryWork.current()},reset:()=>{abortAI.current?.abort();session.newDraft();setStatus('');setError('')}}}><Done.Provider value={onDone}><WizardProvider steps={STEPS} initialData={{...(resumeTarget?{resumeProjectId:resumeTarget}:{}),...(chooseProject?{chooseSavedProject:true}:{})}} onComplete={()=>onDone()} onCancel={()=>onDone()} title="AMIRAHCO CLI" showStepCounter={false}/></Done.Provider></Session.Provider>
+  return <Session.Provider value={{session,busy,error,status,permissionMode,model,requester,prdRequester,abortAI,receivedStop:()=>setStatus('Stop received · capture pending; not yet saved'),run,retry:retryWork.current??undefined,reset:()=>{abortAI.current?.abort();session.newDraft();setStatus('');setError('')}}}><Done.Provider value={onDone}><WizardProvider steps={STEPS} initialData={{...(resumeTarget?{resumeProjectId:resumeTarget}:{}),...(chooseProject?{chooseSavedProject:true}:{})}} onComplete={()=>onDone()} onCancel={()=>onDone()} title="AMIRAHCO CLI" showStepCounter={false}/></Done.Provider></Session.Provider>
 }
-function Options({title,help,options,select,back,visibleOptionCount=5}:{title:string;help?:string;options:{value:string;label:string;description?:string;disabled?:boolean}[];select:(value:string)=>void;back?:()=>void;visibleOptionCount?:number}){
+function Options({title,help,helpColor="suggestion",options,select,back,visibleOptionCount=5}:{title:string;help?:string;helpColor?:'success'|'suggestion'|'warning'|'error';options:{value:string;label:string;description?:string;disabled?:boolean}[];select:(value:string)=>void;back?:()=>void;visibleOptionCount?:number}){
   const wizard=useWizard()
   const available=options.filter(option=>!option.disabled)
   const [selection,setFocused]=useState(()=>available[0]?.value)
@@ -100,7 +107,7 @@ function Options({title,help,options,select,back,visibleOptionCount=5}:{title:st
     if(key.return){if(focused)select(focused);event.stopImmediatePropagation();return}
     if(key.escape){(back||wizard.goBack)();event.stopImmediatePropagation()}
   })
-  return <Box flexDirection="column"><Text bold color="success">{title}</Text>{help&&<Text color="text">{help}</Text>}<Select key={focused} options={options.map(option=>({...option,color:option.value===focused?'success':undefined}))} defaultFocusValue={focused} visibleOptionCount={visibleOptionCount} hideIndexes={true} inlineDescriptions={true} isDisabled={available.length===0} isNavigationDisabled={true}/><Text dimColor>↑/↓ choose · Enter select · Esc back</Text></Box>
+  return <Box flexDirection="column"><Text bold color="brand">{title}</Text>{help&&<Text color={helpColor}>{help}</Text>}<Select key={focused} options={options.map(option=>({...option,color:option.value===focused?'success':undefined}))} defaultFocusValue={focused} visibleOptionCount={visibleOptionCount} hideIndexes={true} inlineDescriptions={true} isDisabled={available.length===0} isNavigationDisabled={true}/><Text dimColor>↑/↓ choose · Enter select · Esc back</Text></Box>
 }
 function Home(){
   const wizard=useWizard();const done=useContext(Done);const [notice]=useState('');const state=useContext(Session)
@@ -115,11 +122,11 @@ function Home(){
     },()=>{
       const saved=state.session.snapshot!
       wizard.setWizardData({...saved.answers,clarification:saved.clarification,editing:false})
-      wizard.goToStep(saved.stopped||state.session.isStopped?STEP.recovery:saved.prd?STEP.prd:saved.phase==='context_ready'?STEP.review:saved.step)
+      wizard.goToStep(saved.stopped||state.session.isStopped?STEP.recovery:resumeStep(saved))
     })
   },[])
 
-  return <Options title="What would you like to do?" visibleOptionCount={6} help={wizard.wizardData.testerConnected?'Tester key saved. Choose a chat or project.':notice||'Start something new or reopen saved work.'} options={[{value:'new',label:'New project',description:'Guided setup, PRD, and project work'},{value:'open',label:'Open saved project',description:'Continue setup or PRD review'},{value:'history',label:'Session history',description:'Reopen a previous chat or project'},{value:'settings',label:'Settings',description:'Models, permissions, and preferences'},{value:'chat',label:'New chat',description:'Start chatting immediately'},{value:'api',label:'Add API key',description:'Set up or change your AI access'}]} select={value=>{
+  return <Options title="What would you like to do?" visibleOptionCount={6} helpColor={wizard.wizardData.testerConnected?'success':'suggestion'} help={wizard.wizardData.testerConnected?'Tester key saved. Choose a chat or project.':notice||'Start something new or reopen saved work.'} options={[{value:'new',label:'New project',description:'Guided setup, PRD, and project work'},{value:'open',label:'Open saved project',description:'Continue setup or PRD review'},{value:'history',label:'Session history',description:'Reopen a previous chat or project'},{value:'settings',label:'Settings',description:'Models, permissions, and preferences'},{value:'chat',label:'New chat',description:'Start chatting immediately'},{value:'api',label:'Add API key',description:'Set up or change your AI access'}]} select={value=>{
     if(state.busy)return
     if(value==='new'){state.reset();wizard.setWizardData({editing:false});wizard.goToStep(STEP.idea)}
     else if(value==='open')wizard.goToStep(STEP.projects)
@@ -133,7 +140,7 @@ function Answer({name,title,help,optional=false}:{name:string;title:string;help:
   const wizard=useWizard();const {columns}=useTerminalSize();const state=useContext(Session)
   const value=String(wizard.wizardData[name]??'');const [cursor,setCursor]=useState(value.length);const [error,setError]=useState('')
   useInput((_,key,event)=>{if(key.escape){wizard.goBack();event.stopImmediatePropagation()}})
-  return <Box flexDirection="column"><Text bold>{title}</Text><Text>{help}</Text><Box borderStyle="round" paddingX={1} borderColor="success"><TextInput key={name} value={value} onChange={text=>wizard.updateWizardData({[name]:text})} cursorOffset={cursor} onChangeCursorOffset={setCursor} columns={Math.max(10,columns-8)} maxVisibleLines={2} multiline={true} focus={true} showCursor={true} disableEscapeDoublePress={true} onSubmit={text=>{
+  return <Box flexDirection="column"><Text bold color="brand">{title}</Text><Text color="suggestion">{help}</Text><Box borderStyle="round" paddingX={1} borderColor="success"><TextInput key={name} value={value} onChange={text=>wizard.updateWizardData({[name]:text})} cursorOffset={cursor} onChangeCursorOffset={setCursor} columns={Math.max(10,columns-8)} maxVisibleLines={2} multiline={true} focus={true} showCursor={true} disableEscapeDoublePress={true} onSubmit={text=>{
     if(state.busy)return
     const answer=text.trim();if(!answer&&!optional){setError('Please add an answer, or press Esc to go back.');return}
     if(name==='helpers'&&(!/^[1-9]\d*$/.test(answer)||!Number.isSafeInteger(Number(answer)))){setError('Enter a whole number starting at one.');return}
@@ -165,12 +172,14 @@ function Review(){
   const messages=useContext(ContextMessages)
   const reviewed={...data,notes:state.session.snapshot?sessionContextNotes(messages,{...state.session.snapshot,answers:{...state.session.snapshot.answers,notes:String(data.notes??state.session.snapshot.answers.notes??'')}},state.session.sessionId):data.notes}
   const error=projectContextError(reviewed)
-  return <Box flexDirection="column"><Text bold>Review your project context</Text><ScrollKeybindingHandler scrollRef={scroll} isActive={true}/><ScrollBox ref={scroll} height={3} flexDirection="column"><Text>{contextSummary(reviewed)}</Text></ScrollBox><Text color={error?'error':undefined}>{error||'Confirm these answers to save them and automatically draft a PRD for review. Building comes later.'}</Text><Options title="Next" options={[{value:'use',label:'Confirm context and draft PRD',disabled:Boolean(error)},{value:'edit',label:'Edit answers or project details'},{value:'save',label:'Save context only',disabled:Boolean(error)},{value:'home',label:'Back to home'},{value:'prd',label:'Create or review PRD',disabled:Boolean(error)},{value:'discuss',label:'Continue context with AI',description:'Discuss more before confirming'}]} select={value=>{
+  const clarification=currentClarification(reviewed)&&typeof data.clarification==='string'?data.clarification:undefined
+  const saveContext=()=>state.session.save(answers(reviewed),STEP.review,'context_ready',clarification)
+  return <Box flexDirection="column"><Text bold color="brand">Review your project context</Text><ScrollKeybindingHandler scrollRef={scroll} isActive={true}/><ScrollBox ref={scroll} height={3} flexDirection="column"><Text>{contextSummary(reviewed)}</Text></ScrollBox><Text color={error?'error':'suggestion'}>{error||'Confirm these answers to save them and automatically draft a PRD for review. Building comes later.'}</Text><Options title="Next" options={[{value:'use',label:'Confirm context and draft PRD',disabled:Boolean(error)},{value:'edit',label:'Edit answers or project details'},{value:'save',label:'Save context only',disabled:Boolean(error)},{value:'home',label:'Back to home'},{value:'prd',label:'Create or review PRD',disabled:Boolean(error)},{value:'discuss',label:'Continue context with AI',description:'Discuss more before confirming'}]} select={value=>{
       if(state.busy)return
     if(value==='edit')wizard.goToStep(STEP.edit)
     else if(value==='home')wizard.goToStep(STEP.home)
-    else if((value==='prd'||value==='use')&&!error){void state.run(()=>state.session.save(answers(reviewed),STEP.review,'context_ready',typeof data.clarification==='string'?data.clarification:undefined),()=>{if(state.session.isStopped){wizard.goToStep(STEP.recovery);return}wizard.updateWizardData({notes:reviewed.notes,generatePrd:state.session.snapshot?.prdRequest?.status!=='requested'&&(!state.session.snapshot?.prd||Boolean(state.session.snapshot.prd.stale))});wizard.goToStep(STEP.prd)})}
-    else if(!error&&!submitted.current){void state.run(()=>state.session.save(answers(reviewed),STEP.review,'context_ready',typeof data.clarification==='string'?data.clarification:undefined),()=>{if(state.session.isStopped||state.session.snapshot?.stopped){wizard.goToStep(STEP.recovery);return}submitted.current=true;exitTeammateView(setAppState);completeProjectContext(reviewed,done,undefined,value==='save'?'save':'continue')})}
+    else if((value==='prd'||value==='use')&&!error){void state.run(saveContext,()=>{if(state.session.isStopped){wizard.goToStep(STEP.recovery);return}wizard.updateWizardData({notes:reviewed.notes,generatePrd:state.session.snapshot?.prdRequest?.status!=='requested'&&(!state.session.snapshot?.prd||Boolean(state.session.snapshot.prd.stale))});wizard.goToStep(STEP.prd)})}
+    else if(!error&&!submitted.current){void state.run(saveContext,()=>{if(state.session.isStopped||state.session.snapshot?.stopped){wizard.goToStep(STEP.recovery);return}submitted.current=true;exitTeammateView(setAppState);completeProjectContext(reviewed,done,undefined,value==='save'?'save':'continue')})}
   }}/></Box>
 }
 function EditDetails(){
@@ -180,17 +189,70 @@ function EditDetails(){
 }
 function Projects(){
   const state=useContext(Session),wizard=useWizard();const [items,setItems]=useState<IntakeSnapshot[]>([]),[offset,setOffset]=useState(0),[error,setError]=useState(''),[loading,setLoading]=useState(true)
-  useEffect(()=>{let live=true;setLoading(true);void state.session.store.list(offset).then(rows=>{if(live)reconciler.flushSyncFromReconciler(()=>{setItems(rows);setLoading(false)})}).catch(()=>{if(live)reconciler.flushSyncFromReconciler(()=>{setError('Saved intake list is unavailable. No empty replacement was created.');setLoading(false)})});return()=>{live=false}},[state.session,offset])
-  if(loading)return <Text>Reading local saved intakes…</Text>
-  return <Options title="Open a saved intake" help={error||(!items.length?'No saved intakes on this page. New project starts from the home menu.':'Choose the project to reopen. Unsaved keystrokes are not recovered.')} options={[...items.map(item=>({value:item.projectId,label:`${item.unavailable?'Unavailable intake':String(item.answers.name||item.answers.idea||'Untitled intake').slice(0,38)} · ${item.projectId.slice(0,8)}${item.stopped?' · stopped':''}`,disabled:item.unavailable})),...(items.length===200?[{value:'next',label:'Next page'}]:[]),...(offset?[{value:'previous',label:'Previous page'}]:[]),{value:'home',label:'Back to home'}]} select={value=>{if(state.busy)return;if(value==='home')wizard.goToStep(STEP.home);else if(value==='next')setOffset(offset+200);else if(value==='previous')setOffset(Math.max(0,offset-200));else void state.run(()=>state.session.open(value),()=>wizard.goToStep(STEP.recovery))}}/>
+  const [refresh,setRefresh]=useState(0)
+  useEffect(()=>{
+    let live=true
+    setLoading(true)
+    setError('')
+    const load=async()=>{
+      if(refresh>0)await state.session.store.recover()
+      return state.session.store.list(offset)
+    }
+    void load().then(rows=>{
+      if(live)reconciler.flushSyncFromReconciler(()=>{setItems(rows);setLoading(false)})
+    }).catch(()=>{
+      if(live)reconciler.flushSyncFromReconciler(()=>{
+        setItems([])
+        setError('Could not load local projects. Check folder access and retry. No files were changed.')
+        setLoading(false)
+      })
+    })
+    return()=>{live=false}
+  },[state.session,offset,refresh])
+  if(loading)return <Text color="suggestion">Reading local saved intakes…</Text>
+  const unreadable=items.some(item=>item.unavailable)
+  const help=error||(unreadable?'Some local projects could not be read. Check folder access and retry.'
+    :!items.length?'No saved intakes on this page. New project starts from the home menu.'
+    :'Choose a project to reopen. Only saved answers can be restored.')
+  return <Options title="Open a saved intake" help={help} helpColor={error?'error':unreadable?'warning':'suggestion'} options={[
+    ...items.map(item=>({
+      value:item.projectId,
+      label:`${item.unavailable?'Unavailable intake':String(item.answers.name||item.answers.idea||'Untitled intake').slice(0,38)} · ${item.projectId.slice(0,8)}${item.stopped?' · stopped':item.prdRequest?.status==='requested'?' · draft unfinished':''}`,
+      disabled:item.unavailable,
+    })),
+    ...(error||unreadable?[{value:'refresh',label:'Retry loading projects'}]:[]),
+    ...(items.length===200?[{value:'next',label:'Next page'}]:[]),
+    ...(offset?[{value:'previous',label:'Previous page'}]:[]),
+    {value:'home',label:'Back to home'},
+  ]} select={value=>{
+    if(state.busy)return
+    if(value==='refresh')setRefresh(previous=>previous+1)
+    else if(value==='home')wizard.goToStep(STEP.home)
+    else if(value==='next')setOffset(offset+200)
+    else if(value==='previous')setOffset(Math.max(0,offset-200))
+    else void state.run(()=>state.session.open(value),()=>wizard.goToStep(STEP.recovery))
+  }}/>
+}
+function resumeStep(saved:IntakeSnapshot){
+  if(saved.phase!=='context_ready')return saved.step
+  return saved.prd||saved.prdRequest?STEP.prd:STEP.review
 }
 function Recovery(){
   const state=useContext(Session),wizard=useWizard(),saved=state.session.snapshot
-  return <Options title={saved?.stopped?'Saved intake is stopped':'Continue saved intake'} help="Only saved answers are available. Unsaved input may be missing. This continues intake only; no inference, build or team starts." options={[{value:'resume',label:saved?.stopped?'Resume saved intake':'Continue saved answers',disabled:!saved},{value:'pause',label:'Keep paused and return home'}]} select={value=>{
+  return <Options title={saved?.stopped?'Saved intake is stopped':'Continue saved intake'} helpColor="warning" help="Only saved answers are available. Unsaved input may be missing. This continues intake only; no inference, build or team starts." options={[{value:'resume',label:saved?.stopped?'Resume saved intake':'Continue saved answers',disabled:!saved},{value:'pause',label:'Keep paused and return home'}]} select={value=>{
     if(state.busy)return
     if(value==='pause')wizard.goToStep(STEP.home)
-    else void state.run(()=>state.session.resume(),()=>{if(state.session.isStopped)return;const current=state.session.snapshot!;wizard.setWizardData({...current.answers,clarification:current.clarification,editing:false});wizard.goToStep(current.phase==='context_ready'?STEP.review:current.step)})
+    else void state.run(()=>state.session.resume(),()=>{if(state.session.isStopped)return;const current=state.session.snapshot!;wizard.setWizardData({...current.answers,clarification:current.clarification,editing:false});wizard.goToStep(resumeStep(current))})
   }}/>
+}
+function waitForReply<T>(signal:AbortSignal,request:()=>Promise<T>):Promise<T>{
+  return new Promise((resolve,reject)=>{
+    signal.throwIfAborted()
+    const abort=()=>reject(signal.reason)
+    signal.addEventListener('abort',abort,{once:true})
+    Promise.resolve().then(()=>{signal.throwIfAborted();return request()})
+      .then(resolve,reject).finally(()=>signal.removeEventListener('abort',abort))
+  })
 }
 function Personalized(){
   const wizard=useWizard(),state=useContext(Session),data=wizard.wizardData
@@ -214,14 +276,15 @@ function Personalized(){
       started.current=requestId;setPending(true);setProblem('')
       const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(180000)])
       const mayIssue=()=>!signal.aborted&&!state.session.isStopped
-      void state.requester(data,signal,mayIssue).then(result=>{
+      void waitForReply(signal,()=>state.requester(data,signal,mayIssue)).then(result=>{
         if(!mayIssue())return
         const ready:ClarificationState={...value,status:result.questions.length?'ready':'done',questions:result.questions,...(result.responseId?{responseId:result.responseId}:{})}
         void persist(ready,()=>{wizard.updateWizardData({clarificationIndex:0});if(!result.questions.length)next()},'application',result.questions.length?STEP.clarification:data.editing?STEP.review:STEP.helpers)
       }).catch((failure:unknown)=>{
         if(controller.signal.aborted||state.session.isStopped)return
-        setProblem(`${clarificationFailureMessage(failure)} Your saved answers are intact.`)
-        void persist({...value,status:'held'},()=>{},'application')
+        const failureCode=classifyFailure(signal.aborted?signal.reason:failure)
+        setProblem(failureMessage(failureCode))
+        void persist({...value,status:'held',failure:failureCode},()=>{},'application')
       }).finally(()=>{setPending(false)})
     })
   }
@@ -230,19 +293,34 @@ function Personalized(){
   const selected=current?.questions[index]
   if(current&&(current.status==='ready'||current.status==='done')&&selected)return <PersonalizedAnswer key={selected.intent} value={current} index={index} save={value=>{const last=index+1>=value.questions.length;void persist({...value,status:last?'done':'ready'},()=>{wizard.updateWizardData({clarificationIndex:index+1});if(last)next()},'owner',last?(data.editing?STEP.review:STEP.helpers):STEP.clarification)}}/>
   const held=stored?.status==='requested'
-  if(pending)return <Box flexDirection="column"><Text bold>Finding useful questions for your project…</Text><QuestionLoading/></Box>
-  return <Options title={pending?'Finding useful questions for your project…':'Personalized questions'} help={problem||(pending?'Using your configured model for one short, tool-free request. Ctrl+Q stops it.':held?'A previous question request is unresolved. It will not be replayed on reopen. Your saved answers are available below.':current?.status==='done'?'Your earlier personalized answers are saved.':stored&&!current?'Your intake changed. Earlier questions remain in history; they are not reused as current facts.':'Ask up to three questions based on your idea and missing details. This uses your configured AI; it does not build anything.')} options={[{value:'ai',label:'Personalize questions with AI',disabled:pending||held||current?.status==='done'||(stored?.attempts||0)>=2},{value:'continue',label:current?.status==='done'?'Continue with saved answers':'Continue without AI',disabled:pending},{value:'back',label:'Back to starter answers',disabled:pending}]} select={choice=>{if(state.busy||pending)return;if(choice==='ai')begin();else if(choice==='back')wizard.goToStep(STEP.notes);else if(current?.status==='done')next();else skip()}}/>
+  if(pending)return <Box flexDirection="column"><Text bold color="suggestion">Finding useful questions for your project…</Text><QuestionLoading/></Box>
+  const failure=problem||(current?.failure?failureMessage(current.failure):'')
+  const limit=(stored?.attempts||0)>=2
+  const help=held?'A previous question request is unresolved. It won’t be sent again. Continue without AI to keep working.'
+    :current?.status==='done'?'Your earlier personalized answers are saved.'
+    :limit?'Both attempts have been used. Continue without AI to keep working.'
+    :failure?'Your answers are saved. Retry with AI or continue without it.'
+    :stored&&!current?'Your answers changed. Earlier questions remain in history.'
+    :'Ask up to three questions based on your idea and missing details. This uses your configured AI; it does not build anything.'
+  return <Box flexDirection="column">
+    {failure&&<Text bold color="error">{failure}</Text>}
+    <Options title="Personalized questions" help={help} helpColor={current?.status==='done'?'success':held||limit?'warning':'suggestion'} options={[
+      ...(!held&&!limit&&current?.status!=='done'?[{value:'ai',label:'Personalize questions with AI'}]:[]),
+      {value:'continue',label:current?.status==='done'?'Continue with saved answers':'Continue without AI'},
+      {value:'back',label:'Back to starter answers'},
+    ]} select={choice=>{if(state.busy||pending||state.session.pending)return;if(choice==='ai')begin();else if(choice==='back')wizard.goToStep(STEP.notes);else if(current?.status==='done')next();else skip()}}/>
+  </Box>
 }
 function PersonalizedAnswer({value,index,save}:{value:ClarificationState;index:number;save:(value:ClarificationState)=>void}){
   const state=useContext(Session),wizard=useWizard(),{columns}=useTerminalSize(),q=value.questions[index]!
   const [text,setText]=useState(value.responses[q.intent]??''),[cursor,setCursor]=useState(text.length),[error,setError]=useState('')
   useInput((_,key,event)=>{if(key.escape){wizard.goToStep(STEP.notes);event.stopImmediatePropagation()}})
-  return <Box flexDirection="column"><Text bold>For your project · {index+1}/{value.questions.length}</Text><Text bold>{q.question}</Text><Text>{q.why}</Text><Box borderStyle="round" paddingX={1} borderColor="success"><TextInput value={text} onChange={setText} cursorOffset={cursor} onChangeCursorOffset={setCursor} columns={Math.max(10,columns-8)} maxVisibleLines={2} multiline={true} focus={true} showCursor={true} disableEscapeDoublePress={true} onSubmit={answer=>{if(state.busy)return;try{save(clarificationState.parse({...value,responses:{...value.responses,[q.intent]:answer}}))}catch{setError('Keep this answer within 4 KiB. Your text has not been truncated.')}}}/></Box>{error&&<Text color="error">{error}</Text>}<Text dimColor>Enter saves and continues · Leave blank or write “not sure” to defer · Esc back</Text></Box>
+  return <Box flexDirection="column"><Text bold color="brand">For your project · {index+1}/{value.questions.length}</Text><Text bold>{q.question}</Text><Text color="suggestion">{q.why}</Text><Box borderStyle="round" paddingX={1} borderColor="success"><TextInput value={text} onChange={setText} cursorOffset={cursor} onChangeCursorOffset={setCursor} columns={Math.max(10,columns-8)} maxVisibleLines={2} multiline={true} focus={true} showCursor={true} disableEscapeDoublePress={true} onSubmit={answer=>{if(state.busy)return;try{save(clarificationState.parse({...value,responses:{...value.responses,[q.intent]:answer}}))}catch{setError('Keep this answer within 4 KiB. Your text has not been truncated.')}}}/></Box>{error&&<Text color="error">{error}</Text>}<Text dimColor>Enter saves and continues · Leave blank or write “not sure” to defer · Esc back</Text></Box>
 }
 function PrdReview(){
   const state=useContext(Session),wizard=useWizard(),done=useContext(Done),{rows,columns}=useTerminalSize()
   const [pending,setPending]=useState(false),[problem,setProblem]=useState(''),[editing,setEditing]=useState(false)
-  const [change,setChange]=useState(()=>state.session.snapshot?.prdRequest?.status==='requested'?state.session.snapshot.prdRequest.changeRequest:''),[cursor,setCursor]=useState(0)
+  const [change,setChange]=useState(()=>state.session.snapshot?.prdRequest?.status==='requested'?state.session.snapshot.prdRequest.changeRequest:''),[cursor,setCursor]=useState(change.length)
   const scroll=useRef<ScrollBoxHandle>(null),entered=useRef(false)
   const handingOff=useRef(false)
   const [opening,setOpening]=useState(false)
@@ -251,10 +329,14 @@ function PrdReview(){
   useKeybindings({'prd:pageUp':()=>pagePrd(-1),'prd:pageDown':()=>pagePrd(1)},{context:'PrdReview'})
   const snapshot=state.session.snapshot,prd=snapshot?.prd
   useEffect(()=>{scroll.current?.scrollTo(0)},[prd?.revision])
-  useInput((_,key,event)=>{if(key.escape&&editing){setEditing(false);event.stopImmediatePropagation()}})
+  useInput((_,key,event)=>{
+    if(!key.escape)return
+    if(editing){setEditing(false);setProblem('');event.stopImmediatePropagation()}
+    else if(pending){state.abortAI.current?.abort();wizard.goToStep(STEP.review);event.stopImmediatePropagation()}
+  })
   useEffect(()=>()=>{state.abortAI.current?.abort()},[state.abortAI])
   function generate(instruction:string){
-    if(state.busy||pending||state.session.isStopped||!state.session.snapshot)return
+    if(state.busy||pending||state.session.pending||state.session.isStopped||!state.session.snapshot)return
     const base=state.session.snapshot
     try{prdPrompt(base,instruction)}catch(error){setProblem(error instanceof Error?error.message:'PRD input unavailable.');return}
     const requestId=randomUUID(),controller=new AbortController()
@@ -264,12 +346,15 @@ function PrdReview(){
       setPending(true);setEditing(false)
       const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(180000)])
       const mayIssue=()=>!signal.aborted&&!state.session.isStopped&&state.session.snapshot?.prdRequest?.requestId===requestId
-      void state.prdRequester(base,instruction,signal,mayIssue).then(value=>{
+      void waitForReply(signal,()=>state.prdRequester(base,instruction,signal,mayIssue)).then(value=>{
         if(!mayIssue())return
-        const candidate=prdDraft.parse(value)
+        const candidate=parseDraftReply(value,base,instruction)
         void state.run(()=>state.session.prd('prd_candidate',requestId,undefined,candidate),()=>{setChange('');setCursor(0);scroll.current?.scrollTo(0)})
       }).catch((failure:unknown)=>{
-        if(!controller.signal.aborted&&!state.session.isStopped)setProblem(`${clarificationFailureMessage(failure).replaceAll('questions','the PRD')} Saved answers and earlier drafts are intact. Generate a new draft to retry explicitly.`)
+        if(controller.signal.aborted||state.session.isStopped||state.session.snapshot?.prdRequest?.requestId!==requestId)return
+        const code=classifyFailure(signal.aborted?signal.reason:failure)
+        setProblem(failureMessage(code))
+        void state.run(()=>state.session.prd('prd_failed',requestId,undefined,undefined,code),()=>setProblem(''))
       }).finally(()=>{setPending(false)})
     })
   }
@@ -278,28 +363,60 @@ function PrdReview(){
     entered.current=true
     if(wizard.wizardData.generatePrd){wizard.updateWizardData({generatePrd:false});generate('')}
   },[])
+  const unfinished=snapshot?.prdRequest?.status==='requested'
+  const failure=unfinished?snapshot.prdRequest?.failure:undefined
   const blocked=state.busy||pending||opening||state.session.isStopped||Boolean(snapshot?.stopped)
+  const repair=Boolean(prd?.projectionPending||snapshot?.projectionPending)
   const material=Boolean(prd?.content.openQuestions.length||prd?.content.requirements.some(r=>r.openQuestions.length))
   const questions=[...new Set([...(prd?.content.openQuestions||[]),...(prd?.content.requirements.flatMap(r=>r.openQuestions)||[])])]
-  const status=pending?'Creating your PRD…':snapshot?.prdRequest?.status==='requested'?'A draft request is unfinished':!prd?'Create your PRD':prd.stale?'Your saved answers changed — update this PRD':prd.projectionPending?'PRD saved; document repair needed':snapshot?.activation?'Build activated — reopen the same project run':prd.approved?'PRD approved — ready to Build':`Review PRD · revision ${prd.revision}`
+  const status=pending?'Creating your PRD…':repair?'PRD saved; document repair needed':unfinished?'A draft request is unfinished':!prd?'Create your PRD':prd.stale?'Your saved answers changed — update this PRD':snapshot?.activation?'Build activated — reopen the same project run':prd.approved?'PRD approved — ready to Build':`Review PRD · revision ${prd.revision}`
+  const issue=problem||(!pending&&!state.session.pending&&unfinished?(failure?failureMessage(failure):'No result was saved. The cause is unknown.'):null)
+  const help=repair?'Repair the local document before continuing. This uses no AI.'
+    :material?`Approval needs ${questions.length} more ${questions.length===1?'answer':'answers'}. Choose Request changes to answer.`
+    :unfinished?'Approval needs a completed draft. Choose Generate a new draft when ready.'
+    :prd?.stale?'Generate a new draft from your updated answers before approval.'
+    :!prd?'Create a draft from your saved answers. You can review it before building.'
+    :prd.approved?'The approved plan is ready. Select Build to start or continue work.'
+    :'Review and approve this draft to unlock Build.'
+  const actions=[
+    {value:'repair',label:'Repair saved document',enabled:repair},
+    {value:'build',label:snapshot?.activation?'Continue this build':'Build this project',enabled:prd?.approved&&!prd.stale&&!repair&&!unfinished&&!material},
+    {value:'approve',label:'Approve this PRD',enabled:prd&&!prd.approved&&!prd.stale&&!repair&&!material&&snapshot?.prdRequest?.status==='done'},
+    {value:'edit',label:'Request changes',enabled:prd&&!repair},
+    {value:'generate',label:prd||snapshot?.prdRequest?'Generate a new draft':'Create PRD for review',enabled:!repair},
+    {value:'home',label:'Back to home',enabled:true},
+    {value:'back',label:'Back to saved context',enabled:true},
+  ].filter(action=>action.enabled&&(!state.session.pending||action.value==='home'||action.value==='back'))
+  // The dock gets 75% of the terminal. Reserve the headings, controls, footer
+  // and action rows before sizing the document, including wrapped error text.
+  const reservedRows=8+actions.length+(issue?3:0)
+  const documentRows=Math.max(3,Math.min(8,Math.floor(rows*0.75)-reservedRows))
+  if(pending)return <Box flexDirection="column"><Text bold color="suggestion">{status}</Text><QuestionLoading label="Waiting for AI. Esc returns to saved context."/></Box>
   const lines=prd?[
-    ...(questions.length?['Questions to answer before approval',...questions.map(question=>`• ${question}`),'']:[]),prd.content.title,prd.content.summary,'',...prd.content.requirements.flatMap(r=>[
+    prd.content.title,prd.content.summary,'',...prd.content.requirements.flatMap(r=>[
       `${r.key} [${r.scope}; ${r.priority}] ${r.outcome}`,`  Owner sources: ${r.sourceFields.join(', ')}`,...r.exclusions.map(x=>`  Excluded: ${x}`),...r.criteria.map(c=>`  ${r.key}-${c.key}: ${c.description} (${c.method}; ${c.blocking?'blocking':'nonblocking'}; not performed)`),...r.openQuestions.map(x=>`  Open question: ${x}`),'',
     ]),'Proposed assumptions',...(prd.content.assumptions.length?prd.content.assumptions:['None recorded.']),'','Material open questions',...(prd.content.openQuestions.length?prd.content.openQuestions:['None recorded.']),'','Applied owner changes',...(prd.ownerChanges?.length?prd.ownerChanges:['None recorded.']),'','Saved owner input',...Object.entries(snapshot!.answers).map(([key,value])=>`${key}: ${value}`),...(snapshot!.clarification?[`Personalized questions and responses: ${snapshot!.clarification}`]:[]),...(snapshot!.prdRequest?.changeRequest?[`Your revision request: ${snapshot.prdRequest.changeRequest}`]:[]),'',`PRD.md: ${prd.file}`,'Referenced files and URLs were not opened during this tool-free drafting step.',
-  ].join('\n'):'Your saved answers become a proposed PRD and database records. You will review and approve its current revision before any later Start action. Creating a draft uses your configured AI.'
-  return <Box flexDirection="column"><Text bold color="success">{status}</Text><ScrollBox ref={scroll} followContent={false} height={Math.max(3,Math.min(8,Math.floor(rows*.75)-14))} flexDirection="column"><Text color="text">{lines}</Text></ScrollBox><Text dimColor>PgUp/PgDn scroll the PRD</Text>
-    {opening&&<Text color="success">Checking the saved build…</Text>}
-    {problem&&<Text color="error">{problem}</Text>}
-    {!pending&&snapshot?.prdRequest?.status==='requested'&&<Text>A previous request is unfinished. It will not replay automatically. Generate a new draft sends a new AI request.</Text>}
-    {material&&<Text color="warning">Approval is locked: {questions.length} unanswered {questions.length===1?'question':'questions'}. Choose Request changes.</Text>}
-    {editing?<Box flexDirection="column"><Text>What should change? Include answers to any open questions.</Text><TextInput value={change} onChange={setChange} cursorOffset={cursor} onChangeCursorOffset={setCursor} columns={Math.max(10,columns-8)} maxVisibleLines={3} multiline={true} focus={true} showCursor={true} disableEscapeDoublePress={true} onSubmit={value=>{if(!value.trim()){setProblem('Describe the change before sending it.');return}if(Buffer.byteLength(value,'utf8')>4096){setProblem('Keep the change request within 4 KiB. Your text has not been truncated.');return}generate(value)}}/></Box>:<Options key={status} title="PRD actions" back={()=>wizard.goToStep(STEP.review)} help="Approve the current PRD, then choose Build to start. Dim actions are locked." options={[
-      {value:'build',label:snapshot?.activation?'Continue this build':'Build this project',disabled:blocked||!prd?.approved||prd.stale||prd.projectionPending},
-      {value:'approve',label:'Approve this PRD',disabled:blocked||!prd||prd.stale||prd.projectionPending||material||prd.approved||snapshot?.prdRequest?.status!=='done'},
-      {value:'edit',label:'Request changes',disabled:blocked||!prd},
-      {value:'generate',label:prd||snapshot?.prdRequest?'Generate a new draft':'Create PRD for review',disabled:blocked},
-      {value:'repair',label:'Repair saved document',disabled:blocked||!prd?.projectionPending},
-      {value:'back',label:'Back to saved context',disabled:blocked},
-    ]} select={value=>{
+  ].join('\n'):''
+  return <Box flexDirection="column">
+    <Text bold color={unfinished||repair||prd?.stale?'warning':'success'}>{status}</Text>
+    {issue&&<Text bold color={problem||failure?'error':'warning'}>{issue}</Text>}
+    {unfinished&&<Text color="suggestion">{prd?`Saved revision ${prd.revision}.`:'Answers saved.'} No automatic retry. Redrafting sends a new AI request.</Text>}
+    {prd?<ScrollBox ref={scroll} followContent={false} height={documentRows} flexDirection="column">
+      {questions.length>0&&<Text bold color="warning">Questions to answer before approval</Text>}
+      {questions.length>0&&<Text color="text">{questions.map(question=>'• '+question).join('\n')+'\n'}</Text>}
+      <Text color="text">{lines}</Text>
+    </ScrollBox>:!unfinished&&<Text color="text">Your project answers are saved. Drafting uses your configured AI. You decide whether to approve the draft and start work.</Text>}
+    {prd&&<Text dimColor>PgUp/PgDn scroll the PRD</Text>}
+    {opening&&<Text color="suggestion">Checking the saved build…</Text>}
+    {editing?<Box flexDirection="column">
+      <Text color="suggestion">What should change? Include answers to any open questions.</Text>
+      <TextInput value={change} onChange={setChange} cursorOffset={cursor} onChangeCursorOffset={setCursor} columns={Math.max(10,columns-8)} maxVisibleLines={3} multiline={true} focus={true} showCursor={true} disableEscapeDoublePress={true} onSubmit={value=>{
+        if(!value.trim()){setProblem('Describe the change before sending it.');return}
+        if(Buffer.byteLength(value,'utf8')>4096){setProblem('Keep the change request within 4 KiB. Your text has not been truncated.');return}
+        generate(value)
+      }}/>
+      <Text dimColor>Enter sends your changes to AI · Esc back</Text>
+    </Box>:<Options key={status} title="PRD actions" back={()=>wizard.goToStep(STEP.review)} helpColor={state.session.pending||material||repair||prd?.stale?'warning':prd?.approved&&!unfinished?'success':'suggestion'} help={blocked?undefined:state.session.pending?'A local save needs attention. Review the message below before continuing.':help} options={actions.map(action=>({...action,disabled:blocked}))} select={value=>{
       if(blocked)return
       if(value==='build'&&prd?.approved){
         if(handingOff.current||state.session.pending)return
@@ -349,9 +466,10 @@ function PrdReview(){
         const workspace=projectContext(snapshot!.answers).currentWorkspace
         void state.run(()=>state.session.activate(workspace,starterCapabilityProfileDigest),()=>{void handoff(state.session.snapshot!)})
       }
+      else if(value==='home')wizard.goToStep(STEP.home)
       else if(value==='back')wizard.goToStep(STEP.review)
-      else if(value==='edit'){setProblem('');setEditing(true)}
-      else if(value==='generate')generate(change)
+      else if(value==='edit'){setProblem('');setCursor(change.length);setEditing(true)}
+      else if(value==='generate')generate(unfinished?snapshot.prdRequest?.changeRequest||'':'')
       else if(value==='repair')void state.run(()=>state.session.repair(),()=>{})
       else if(value==='approve'&&snapshot?.prdRequest)void state.run(()=>state.session.prd('prd_approve',snapshot.prdRequest!.requestId),()=>{})
     }}/>}</Box>

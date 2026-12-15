@@ -1,6 +1,19 @@
 import {expect,test} from 'bun:test'
-import {clarificationInputHash,clarificationPrompt,currentClarification,decodeQuestions,clarificationState,clarificationFailureMessage} from './clarification.js'
+import {classifyFailure,failureMessage,clarificationInputHash,clarificationPrompt,currentClarification,decodeQuestions,clarificationState,clarificationFailureMessage} from './clarification.js'
 
+test('recovery messages distinguish access, availability and unusable replies without copying errors',()=>{
+ for(const [error,expected] of [
+  [{status:403,error:{code:'tester_access_expired'}},'expired'],
+  [{status:429,error:{error:{code:'tester_rate_limited'}}},'rate'],
+  [{status:401},'auth'],[{status:503},'provider'],[{status:504},'timeout'],
+  [new Error('Profile has no enabled models'),'model'],[new Error('ENOTFOUND'),'connection'],
+  [new SyntaxError('private-provider-body'),'format'],[new Error('private-provider-body'),'unknown'],
+ ] as const){
+  const code=classifyFailure(error)
+  expect(code).toBe(expected)
+  expect(failureMessage(code)).not.toContain('private-provider-body')
+ }
+})
 test('tester allowance exhaustion is not presented as a temporary capacity wait',()=>{
  const message=clarificationFailureMessage(new Error('429 {"error":{"code":"tester_allowance_exhausted"}}'))
  expect(message).toContain('cannot cover this request')
