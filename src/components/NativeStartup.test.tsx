@@ -140,6 +140,9 @@ test('fresh fields, editable details and confirmed context starts the next lead 
     expect(ui.frame()).not.toContain('Show a menu')
     ui.input.write('A readable menu');await Bun.sleep(30);await enter('Any documents or notes?');expect(ui.frame()).not.toContain('A readable menu');await enter('Personalized questions');ui.input.write('\x1b[B');await Bun.sleep(25);await enter('How many agents would you like?')
     expect(ui.frame()).toContain('1 agent (Recommended)');await enter('Review your project context')
+    expect(ui.stylesFor('Idea:')).toContain(color('suggestion','dark')('X').split('X')[0]!)
+    expect(ui.stylesFor('Build a bakery website')).toContain(color('text','dark')('X').split('X')[0]!)
+    expect(ui.stylesFor('Save context only')).toContain(color('text','dark')('X').split('X')[0]!)
     expect(ui.done()).toBe(false)
     ui.input.write('\x1b[B');await Bun.sleep(30);await enter('What would you like to change?')
     for(let index=0;index<6;index++){ui.input.write('\x1b[B');await Bun.sleep(20)}
@@ -678,6 +681,7 @@ test('a failed change and unresolved questions stay distinct after reopening at 
     await chooseOption(reopened,'Generate a new draft')
     await wait(()=>reopened.frame().includes('Review PRD · revision 2'))
     expect(reopened.stylesFor('Review PRD')).toContain(color('success','dark')('X').split('X')[0]!)
+    expect(reopened.stylesFor('Bakery plan')).toContain(color('suggestion','dark')('X').split('X')[0]!)
     expect(reopened.stylesFor('Review and approve')).toContain(color('suggestion','dark')('X').split('X')[0]!)
     expect(changes).toEqual(['','Oak Bakery, 9 to 5','Oak Bakery, 9 to 5'])
     expect(reopened.frame()).not.toContain('cannot cover')

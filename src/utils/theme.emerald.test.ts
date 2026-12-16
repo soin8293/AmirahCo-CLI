@@ -8,15 +8,19 @@ test('native theme modes use emerald chrome, readable surfaces and stable palett
     expect(theme.text).not.toBe(theme.background)
     expect(theme.brand).not.toBe(theme.background)
     expect(new Set([theme.text,theme.error,theme.warning,theme.success,theme.suggestion]).size).toBe(5)
-    for(const [token,color] of Object.entries(theme)){
-      if(['error','warning','warningShimmer','suggestion','success'].includes(token))continue
-      if(name.endsWith('ansi'))expect(color).toMatch(/^ansi:(green|greenBright|black|white)$/)
+    for(const key of ['brand','brandShimmer','claude','claudeShimmer','fastMode','ultracode','promptBorder'] as const){
+      const color=theme[key]
+      if(name.endsWith('ansi'))expect(color).toMatch(/^ansi:green(Bright)?$/)
       else{
-        const [,r,g,b]=color.match(/^rgb\((\d+),(\d+),(\d+)\)$/)??[]
-        expect(g,`${name}.${token}`).toBeDefined()
-        expect(Number(g),`${name}.${token}`).toBeGreaterThanOrEqual(Math.max(Number(r),Number(b)))
+        const [r,g,b]=color.match(/\d+/g)!.map(Number)
+        expect(g!,name+'.'+key).toBeGreaterThan(Math.max(r!,b!))
       }
     }
+    expect(theme.diffAdded).not.toBe(theme.diffRemoved)
+    expect(theme.diffAddedWord).not.toBe(theme.diffRemovedWord)
+    expect(theme.diffAddedDimmed).not.toBe(theme.diffRemovedDimmed)
+    expect(theme.permission).not.toBe(theme.autoAccept)
+    expect(theme.red_FOR_SUBAGENTS_ONLY).not.toBe(theme.green_FOR_SUBAGENTS_ONLY)
   }
 })
 

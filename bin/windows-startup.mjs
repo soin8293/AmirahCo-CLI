@@ -5,6 +5,11 @@ export function windowsStartupEnvironment(args,env,terminal){
   if(Number(terminal.nodeVersion.split('.')[0])<22)throw new Error('AmirahCo CLI requires native Windows Node.js 22 or newer.')
   if(args.length===0&&(!terminal.stdinTTY||!terminal.stdoutTTY))throw new Error('Open AmirahCo CLI in an interactive terminal. For scripted requests, use --print.')
   const next={...env}
+  // Windows Terminal can inherit TERM=dumb from a noninteractive parent.
+  if(terminal.stdinTTY && terminal.stdoutTTY && env.WT_SESSION && env.TERM==='dumb'
+      && !env.CI && !env.NO_COLOR && env.FORCE_COLOR===undefined){
+    next.TERM='xterm-256color'
+  }
   if(!next.OPENCLAUDE_CONFIG_DIR){
     if(!next.LOCALAPPDATA)throw new Error('Windows LOCALAPPDATA is unavailable. Set OPENCLAUDE_CONFIG_DIR to your native Windows configuration directory.')
     next.OPENCLAUDE_CONFIG_DIR=join(next.LOCALAPPDATA,'AmirahCo CLI','config')

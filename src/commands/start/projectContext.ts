@@ -60,7 +60,16 @@ export function projectContext(answers:Record<string,unknown>,cwd=getCwd()){
 
 export function contextSummary(answers:Record<string,unknown>,cwd=getCwd()){
   const data=projectContext(answers,cwd)
-  return `Idea: ${data.idea}\nRequirements: ${data.requirements}\nSuccess: ${data.successCriteria}\nNotes: ${data.notes||'None'}\nName: ${data.name}\nPlanned folder (not created): ${data.plannedFolder}\nRequested agents: ${data.requestedAgents??'Choose a valid count'}${data.personalizedAnswers.map(q=>`\n${q.question} ${q.answer||'(deferred)'}`).join('')}`
+  return [
+    ['Idea:',data.idea],
+    ['Requirements:',data.requirements],
+    ['Success:',data.successCriteria],
+    ['Notes:',data.notes||'None'],
+    ['Name:',data.name],
+    ['Planned folder (not created):',data.plannedFolder],
+    ['Requested agents:',String(data.requestedAgents??'Choose a valid count')],
+    ...data.personalizedAnswers.map(q=>[q.question,q.answer||'(deferred)'] as const),
+  ] as const
 }
 
 export function completeProjectContext(answers:Record<string,unknown>,done:LocalJSXCommandOnDone,cwd=getCwd(),action:'continue'|'save'='continue'){

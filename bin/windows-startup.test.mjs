@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,mkdirSync,writeFileSync,copyFileSync,readFileSync} from 'node:fs'
+import {realpathSync,mkdtempSync,mkdirSync,writeFileSync,copyFileSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {dirname,join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -18,6 +18,21 @@ test('Windows defaults preserve explicit config, provider, controls and environm
  const explicit=windowsStartupEnvironment(['--resume','same-id'],{...env,OPENCLAUDE_CONFIG_DIR:'C:/existing/state',AMIRAHCO_STARTUP_QUESTIONS:'1'},tty)
  assert.equal(explicit.OPENCLAUDE_CONFIG_DIR,'C:/existing/state');assert.equal(explicit.AMIRAHCO_STARTUP_QUESTIONS,undefined)
 })
+test('interactive Windows Terminal recovers from inherited TERM=dumb without forcing color',()=>{
+ const env={LOCALAPPDATA:'C:/test',WT_SESSION:'session',TERM:'dumb'}
+ for(const args of [[],['--resume','project']]){
+  const result=windowsStartupEnvironment(args,env,tty)
+  assert.equal(result.TERM,'xterm-256color')
+  assert.equal(result.FORCE_COLOR,undefined)
+ }
+ assert.equal(env.TERM,'dumb')
+ for(const overrides of [{WT_SESSION:''},{NO_COLOR:'1'},{FORCE_COLOR:'0'},{FORCE_COLOR:'false'},{CI:'1'}]){
+  assert.equal(windowsStartupEnvironment([],{...env,...overrides},tty).TERM,'dumb')
+ }
+ assert.equal(windowsStartupEnvironment(['--print'],env,{...tty,stdoutTTY:false}).TERM,'dumb')
+ assert.equal(windowsStartupEnvironment([],{...env,TERM:'vt100'},tty).TERM,'vt100')
+})
+
 test('Windows preflight refuses obsolete Node and unpaintable piped startup without resetting state',()=>{
  assert.throws(()=>windowsStartupEnvironment([],{}, {...tty,nodeVersion:'20.1.0'}),/22 or newer/)
  assert.throws(()=>windowsStartupEnvironment([],{}, {...tty,stdinTTY:false}),/interactive terminal/)
@@ -40,19 +55,21 @@ test('actual CMD and heap relaunch preserve cwd, arguments, explicit config and 
  const base=mkdtempSync(join(tmpdir(),'amirahco-native-launch-')),pkg=join(base,'package with spaces'),bin=join(pkg,'bin'),cwd=join(base,"owner's workspace")
  mkdirSync(bin,{recursive:true});mkdirSync(join(pkg,'dist'));mkdirSync(cwd)
  writeFileSync(join(pkg,'package.json'),'{"type":"module"}')
- for(const name of ['amirahcocli','amirahcocli.cmd','windows-startup.mjs','startup-loading.mjs','startup-loading-worker.mjs','startup-connection.mjs','node-compile-cache.mjs'])copyFileSync(join(root,'bin',name),join(bin,name))
+ for(const name of ['amirahcocli','amirahcocli.cmd','windows-startup.mjs','windows-updater.mjs','windows-terminal-profile.mjs','startup-loading.mjs','startup-loading-worker.mjs','startup-connection.mjs','node-compile-cache.mjs'])copyFileSync(join(root,'bin',name),join(bin,name))
  writeFileSync(join(pkg,'dist/cli.mjs'),`console.log(JSON.stringify({args:process.argv.slice(2),cwd:process.cwd(),config:process.env.OPENCLAUDE_CONFIG_DIR,home:process.env.AMIRAHCO_STARTUP_QUESTIONS,relaunched:process.env.OPENCLAUDE_HEAP_RELAUNCHED}));process.exitCode=23;`)
  const args=['--name',"space & owner's !files",'--resume','original-session','--','prompt | dollar$'],config=join(base,'existing config')
  const result=launch(join(bin,'amirahcocli.cmd'),args,cwd,{OPENCLAUDE_CONFIG_DIR:config,OPENCLAUDE_HEAP_RELAUNCHED:'',OPENCLAUDE_DISABLE_HEAP_RELAUNCH:''})
  assert.equal(result.status,23,result.stderr||String(result.error))
- const value=JSON.parse(result.stdout);assert.deepEqual(value.args,args);assert.equal(value.cwd,cwd);assert.equal(value.config,config);assert.equal(value.home,undefined);assert.equal(value.relaunched,'1')
+ const value=JSON.parse(result.stdout);assert.deepEqual(value.args,args);assert.equal(realpathSync.native(value.cwd),realpathSync.native(cwd));assert.equal(value.config,config);assert.equal(value.home,undefined);assert.equal(value.relaunched,'1')
  assert.doesNotMatch(readFileSync(join(bin,'amirahcocli.cmd'),'utf8'),/wsl|bash/i)
 })
 test('real compiled Windows launcher serves version/help without WSL, provider or interactive input', {skip:process.platform!=='win32'},()=>{
  const base=mkdtempSync(join(tmpdir(),'amirahco-native-help-')),launcher=join(root,'bin/amirahcocli.cmd'),env={OPENCLAUDE_CONFIG_DIR:join(base,'config'),LOCALAPPDATA:base,AMIRAHCO_SKILL_ROOTS:'[]',AMIRAHCO_ROUTER_BRIDGE:'C:/missing/controller.py',OPENAI_BASE_URL:'http://127.0.0.1:1/v1'}
  for(const flag of ['--version','--help']){
   const result=launch(launcher,[flag],base,env)
-  assert.equal(result.status,0,result.stderr||String(result.error));assert.match(result.stdout,flag==='--version'?/1\.0\.0 \(AmirahCo CLI\)/:/Usage:/)
+  assert.equal(result.status,0,result.stderr||String(result.error))
+  if(flag==='--version')assert.equal(result.stdout.trim(),JSON.parse(readFileSync(join(root,'package.json'),'utf8')).version+' (AmirahCo CLI)')
+  else assert.match(result.stdout,/Usage:/)
   assert.doesNotMatch(result.stderr,/Loading|AI is temporarily|wsl|not recognized/i)
  }
  const missing=launch(launcher,['--version'],base,{...env,PATH:''})

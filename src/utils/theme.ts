@@ -659,25 +659,25 @@ export function getTheme(themeName: ThemeName): Theme {
   const panel = ansi ? light ? 'ansi:white' : 'ansi:black' : light ? 'rgb(220,252,231)' : 'rgb(6,45,32)'
   const selected = ansi ? 'ansi:green' : light ? 'rgb(167,243,208)' : 'rgb(6,78,59)'
   const base = getBaseTheme(themeName)
-  const theme = {...base}
-  for (const key of Object.keys(theme) as (keyof Theme)[]) {
-    theme[key] = key.toLowerCase().includes('shimmer') ? glow : accent
-  }
-  Object.assign(theme, {
-    text, inactive:muted, subtle:muted, inverseText:background, background,
-    promptBorder:muted, clawd_background:background,
+  // Tint the interface chrome. Keep the native distinctions for permissions,
+  // agent identities and added/removed code, including color-blind themes.
+  const theme: Theme = {
+    ...base,
+    brand:accent, brandShimmer:glow, claude:accent, claudeShimmer:glow,
+    claudeBlue_FOR_SYSTEM_SPINNER:accent, claudeBlueShimmer_FOR_SYSTEM_SPINNER:glow,
+    clawd_body:accent, clawd_background:background,
+    fastMode:accent, fastModeShimmer:glow, ultracode:accent, ultracodeShimmer:glow,
+    text, inactive:muted, inactiveShimmer:glow, subtle:muted, inverseText:background, background,
+    promptBorder:muted, promptBorderShimmer:glow, bashBorder:accent,
     userMessageBackground:panel, userMessageBackgroundHover:selected,
     messageActionsBackground:selected, selectionBg:selected,
     bashMessageBackgroundColor:panel, memoryBackgroundColor:panel,
-    diffAddedDimmed:muted, diffRemovedDimmed:muted,
-    diffAddedWord:selected, diffRemovedWord:selected,
-    rate_limit_empty:panel,
-    error:base.error,
+    briefLabelYou:glow, briefLabelClaude:accent,
+    rate_limit_fill:accent, rate_limit_empty:panel,
     warning:light ? ansi ? 'ansi:magenta' : 'rgb(137,83,0)' : base.warning,
-    warningShimmer:base.warningShimmer,
     success:themeName.endsWith('daltonized') || ansi ? base.success : accent,
     suggestion:ansi ? base.suggestion : light ? 'rgb(0,88,130)' : 'rgb(125,211,252)',
-  })
+  }
   emeraldThemes.set(themeName,theme)
   return theme
 }

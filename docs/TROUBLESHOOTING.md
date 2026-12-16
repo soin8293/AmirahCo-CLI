@@ -28,6 +28,14 @@ Saved intake answers remain available after a failed follow-up request. Use the 
 
 For partner access, sign-in and approval are separate. Pending accounts need maintainer review. Expired, exhausted, revoked or paused access needs an access/capacity review, not a new project or an assumption that retrieving the same key renews it. If a retrieval button is offered but the server reports inactive access, ask the maintainer to review the grant. See [native tester access](native-tester-onboarding.md).
 
+## The artwork is green but the text has lost its colors
+
+**Known issue in the r22 preview.** Some Windows sessions still lose text colors. The cause remains unconfirmed.
+
+First open the shortcut that Setup created. If the shortcut and the command behave differently, run `where.exe amirahcocli` in PowerShell. An older source checkout on PATH can still handle the command after an upgrade.
+
+In the r22 Windows preview, an interactive Windows Terminal session can recover text colors when a parent process passes `TERM=dumb`. The launcher leaves redirected output, CI and explicit color preferences alone. To check the display without calling an AI service, choose **New project** and press Enter with the first answer empty. The default dark theme should show the hint in blue and the validation message in red. Press Esc to go back.
+
 ## An unfinished draft opens with questions
 
 In the r21 preview, the default dark theme uses red for failures, amber for warnings and open questions, blue for guidance, and emerald for saved work and the selected action. A red request error and a green **Saved locally** message can appear together. The earlier draft is still on this computer even if the AI could not produce a revision. Other themes may use different colors.

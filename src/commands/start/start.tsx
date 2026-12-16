@@ -107,7 +107,7 @@ function Options({title,help,helpColor="suggestion",options,select,back,visibleO
     if(key.return){if(focused)select(focused);event.stopImmediatePropagation();return}
     if(key.escape){(back||wizard.goBack)();event.stopImmediatePropagation()}
   })
-  return <Box flexDirection="column"><Text bold color="brand">{title}</Text>{help&&<Text color={helpColor}>{help}</Text>}<Select key={focused} options={options.map(option=>({...option,color:option.value===focused?'success':undefined}))} defaultFocusValue={focused} visibleOptionCount={visibleOptionCount} hideIndexes={true} inlineDescriptions={true} isDisabled={available.length===0} isNavigationDisabled={true}/><Text dimColor>↑/↓ choose · Enter select · Esc back</Text></Box>
+  return <Box flexDirection="column"><Text bold color="brand">{title}</Text>{help&&<Text color={helpColor}>{help}</Text>}<Select key={focused} options={options.map(option=>({...option,color:option.value===focused?'success':'text'}))} defaultFocusValue={focused} visibleOptionCount={visibleOptionCount} hideIndexes={true} inlineDescriptions={true} isDisabled={available.length===0} isNavigationDisabled={true}/><Text dimColor>↑/↓ choose · Enter select · Esc back</Text></Box>
 }
 function Home(){
   const wizard=useWizard();const done=useContext(Done);const [notice]=useState('');const state=useContext(Session)
@@ -174,7 +174,11 @@ function Review(){
   const error=projectContextError(reviewed)
   const clarification=currentClarification(reviewed)&&typeof data.clarification==='string'?data.clarification:undefined
   const saveContext=()=>state.session.save(answers(reviewed),STEP.review,'context_ready',clarification)
-  return <Box flexDirection="column"><Text bold color="brand">Review your project context</Text><ScrollKeybindingHandler scrollRef={scroll} isActive={true}/><ScrollBox ref={scroll} height={3} flexDirection="column"><Text>{contextSummary(reviewed)}</Text></ScrollBox><Text color={error?'error':'suggestion'}>{error||'Confirm these answers to save them and automatically draft a PRD for review. Building comes later.'}</Text><Options title="Next" options={[{value:'use',label:'Confirm context and draft PRD',disabled:Boolean(error)},{value:'edit',label:'Edit answers or project details'},{value:'save',label:'Save context only',disabled:Boolean(error)},{value:'home',label:'Back to home'},{value:'prd',label:'Create or review PRD',disabled:Boolean(error)},{value:'discuss',label:'Continue context with AI',description:'Discuss more before confirming'}]} select={value=>{
+  return <Box flexDirection="column"><Text bold color="brand">Review your project context</Text><ScrollKeybindingHandler scrollRef={scroll} isActive={true}/><ScrollBox ref={scroll} height={3} flexDirection="column">
+    {contextSummary(reviewed).map(([label,value],index)=>
+      <Text key={index} color="text"><Text bold color="suggestion">{label}</Text> {value}</Text>
+    )}
+  </ScrollBox><Text color={error?'error':'suggestion'}>{error||'Confirm these answers to save them and automatically draft a PRD for review. Building comes later.'}</Text><Options title="Next" options={[{value:'use',label:'Confirm context and draft PRD',disabled:Boolean(error)},{value:'edit',label:'Edit answers or project details'},{value:'save',label:'Save context only',disabled:Boolean(error)},{value:'home',label:'Back to home'},{value:'prd',label:'Create or review PRD',disabled:Boolean(error)},{value:'discuss',label:'Continue context with AI',description:'Discuss more before confirming'}]} select={value=>{
       if(state.busy)return
     if(value==='edit')wizard.goToStep(STEP.edit)
     else if(value==='home')wizard.goToStep(STEP.home)
@@ -393,7 +397,7 @@ function PrdReview(){
   const documentRows=Math.max(3,Math.min(8,Math.floor(rows*0.75)-reservedRows))
   if(pending)return <Box flexDirection="column"><Text bold color="suggestion">{status}</Text><QuestionLoading label="Waiting for AI. Esc returns to saved context."/></Box>
   const lines=prd?[
-    prd.content.title,prd.content.summary,'',...prd.content.requirements.flatMap(r=>[
+    prd.content.summary,'',...prd.content.requirements.flatMap(r=>[
       `${r.key} [${r.scope}; ${r.priority}] ${r.outcome}`,`  Owner sources: ${r.sourceFields.join(', ')}`,...r.exclusions.map(x=>`  Excluded: ${x}`),...r.criteria.map(c=>`  ${r.key}-${c.key}: ${c.description} (${c.method}; ${c.blocking?'blocking':'nonblocking'}; not performed)`),...r.openQuestions.map(x=>`  Open question: ${x}`),'',
     ]),'Proposed assumptions',...(prd.content.assumptions.length?prd.content.assumptions:['None recorded.']),'','Material open questions',...(prd.content.openQuestions.length?prd.content.openQuestions:['None recorded.']),'','Applied owner changes',...(prd.ownerChanges?.length?prd.ownerChanges:['None recorded.']),'','Saved owner input',...Object.entries(snapshot!.answers).map(([key,value])=>`${key}: ${value}`),...(snapshot!.clarification?[`Personalized questions and responses: ${snapshot!.clarification}`]:[]),...(snapshot!.prdRequest?.changeRequest?[`Your revision request: ${snapshot.prdRequest.changeRequest}`]:[]),'',`PRD.md: ${prd.file}`,'Referenced files and URLs were not opened during this tool-free drafting step.',
   ].join('\n'):''
@@ -404,6 +408,7 @@ function PrdReview(){
     {prd?<ScrollBox ref={scroll} followContent={false} height={documentRows} flexDirection="column">
       {questions.length>0&&<Text bold color="warning">Questions to answer before approval</Text>}
       {questions.length>0&&<Text color="text">{questions.map(question=>'• '+question).join('\n')+'\n'}</Text>}
+      <Text bold color="suggestion">{prd.content.title}</Text>
       <Text color="text">{lines}</Text>
     </ScrollBox>:!unfinished&&<Text color="text">Your project answers are saved. Drafting uses your configured AI. You decide whether to approve the draft and start work.</Text>}
     {prd&&<Text dimColor>PgUp/PgDn scroll the PRD</Text>}
