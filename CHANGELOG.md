@@ -1,8 +1,17 @@
 # Changelog
 
+## 1.0.1-pilot.22, December 15, 2026
+
+[Windows downloads and checksums](https://github.com/soin8293/AmirahCo-CLI/releases/tag/v1.0.1-pilot.22) · [Installation guide](docs/quick-start-windows.md)
+
+- Follow installation progress in the graphical setup wizard and choose your shortcuts.
+- Reopen the last saved draft after an interrupted revision and decide when to retry.
+- Review the update with `/update`. Close sessions normally and reopen after approving.
+- Text colors may still disappear in some Windows sessions.
+
 ## 1.0.1-pilot.14, November 16, 2026
 
-[Windows downloads and checksums](https://github.com/soin8293/AmirahCo-CLI/releases/tag/v1.0.1-pilot.14). The signed pilot feed now offers r14; use `/update` and install on the next safe launch.
+[Windows downloads and checksums](https://github.com/soin8293/AmirahCo-CLI/releases/tag/v1.0.1-pilot.14). The signed pilot feed offered r14 for installation on the next safe launch.
 
 - White-on-emerald window branding with the original desktop artwork preserved.
 - Native launch retains provider/state environment overrides.

@@ -1,10 +1,16 @@
-# AmirahCo CLI 1.0.1 r14 for Windows
+# AmirahCo CLI 1.0.1 r22 for Windows
 
 An AI coding CLI centered on agent orchestration, with bundled project-planning, context and code-quality skills. Based on OpenClaude. This is an early Windows x64 prototype for evaluation.
 
 ## Download
 
-Get the [Windows x64 EXE, ZIP and checksums](https://github.com/soin8293/AmirahCo-CLI/releases/tag/v1.0.1-pilot.14). Follow [Windows setup](quick-start-windows.md) to verify your download. The EXE uses PowerShell during installation and does not display a progress bar.
+Get the [Windows x64 EXE, ZIP and checksums](https://github.com/soin8293/AmirahCo-CLI/releases/tag/v1.0.1-pilot.22). Follow [Windows setup](quick-start-windows.md) to verify your download. The EXE shows installation progress and lets you choose the location and shortcuts.
+
+## Changes in r22
+
+- The graphical setup wizard shows file verification and installation progress.
+- After an interrupted revision, the last saved draft stays available. You choose when to retry.
+- Some Windows sessions may still lose text colors. Check the text of the status and guidance messages.
 
 ## Changes in r14
 

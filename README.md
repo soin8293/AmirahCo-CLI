@@ -8,12 +8,12 @@
 
 ![AmirahCo CLI — AI coding and agent orchestration](assets/github/repository-hero.png)
 
-[![Download for Windows](https://img.shields.io/badge/Download_for_Windows-EXE-059669?style=for-the-badge)](https://github.com/soin8293/AmirahCo-CLI/releases/download/v1.0.1-pilot.14/AmirahCoCLI-Pilot-1.0.1-r14-Windows-x64.exe)
-[![Download ZIP](https://img.shields.io/badge/Download_ZIP-Windows_x64-059669?style=for-the-badge)](https://github.com/soin8293/AmirahCo-CLI/releases/download/v1.0.1-pilot.14/AmirahCoCLI-Pilot-1.0.1-r14-Windows-x64.zip)
+[![Download for Windows](https://img.shields.io/badge/Download_for_Windows-EXE-059669?style=for-the-badge)](https://github.com/soin8293/AmirahCo-CLI/releases/download/v1.0.1-pilot.22/AmirahCoCLI-Pilot-1.0.1-r22-Windows-x64.exe)
+[![Download ZIP](https://img.shields.io/badge/Download_ZIP-Windows_x64-059669?style=for-the-badge)](https://github.com/soin8293/AmirahCo-CLI/releases/download/v1.0.1-pilot.22/AmirahCoCLI-Pilot-1.0.1-r22-Windows-x64.zip)
 
 AmirahCo CLI helps you plan, build and review software from your terminal. Describe a project once, refine its requirements and carry that context into coding sessions. Start with one agent or try an experimental team.
 
-**Windows x64 pilot · [r14 release notes](docs/RELEASE-NOTES-1.0.1.md)**
+**Windows x64 pilot · [r22 release notes](docs/RELEASE-NOTES-1.0.1.md)**
 [Quick start](docs/quick-start-windows.md) · [Documentation](docs/README.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Report a bug](https://github.com/soin8293/AmirahCo-CLI/issues/new/choose)
 
 ## What you can do
@@ -33,15 +33,15 @@ AmirahCo CLI helps you plan, build and review software from your terminal. Descr
 
 ## Install on Windows
 
-1. Download the EXE above and compare its SHA-256 hash with [SHA256SUMS.txt](https://github.com/soin8293/AmirahCo-CLI/releases/download/v1.0.1-pilot.14/SHA256SUMS.txt).
-2. Run the EXE and confirm installation. **In r14, PowerShell can appear blank while setup verifies and extracts files.** Wait for the completion message before opening the shortcut. For the ZIP, extract the entire archive and run `install.cmd`.
+1. Download the EXE above and compare its SHA-256 hash with [SHA256SUMS.txt](https://github.com/soin8293/AmirahCo-CLI/releases/download/v1.0.1-pilot.22/SHA256SUMS.txt).
+2. Run the EXE, review the license, then choose where to install and which shortcuts to create. For the ZIP, extract the entire archive and run `install.cmd`.
 3. Open **AmirahCo CLI Pilot** from the Desktop or Start menu. Choose **Add API key** and connect a supported provider.
 
 Node.js, Git and Python are included. Setup runs per user without WSL. The installer is unsigned and Windows may display a warning. See [Windows setup](docs/quick-start-windows.md) for verification and [updates](docs/windows-updates.md) for the signed update channel.
 
-### Windows setup preview
+### Windows setup
 
-The **r18 preview** shows the new graphical installer. The **r14 downloads** above still use PowerShell.
+The r22 EXE shows progress as it checks and installs files. These screenshots come from the r18 preview of the same wizard.
 
 | Welcome | File verification |
 | --- | --- |

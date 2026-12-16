@@ -2,8 +2,8 @@
 
 ## Install and start
 
-1. Download the Windows x64 EXE or ZIP and checksums from the [r14 release](https://github.com/soin8293/AmirahCo-CLI/releases/tag/v1.0.1-pilot.14). Follow [Windows setup](quick-start-windows.md) for the exact hash command and expected startup menu.
-2. Run the EXE, or extract the ZIP and run `install.cmd`. It creates Desktop and Start-menu shortcuts; WSL is not required. This prototype is unsigned. If your organization blocks unsigned applications, ask its administrator rather than weakening device security.
+1. Download the Windows x64 EXE or ZIP and checksums from the [r22 release](https://github.com/soin8293/AmirahCo-CLI/releases/tag/v1.0.1-pilot.22). Follow [Windows setup](quick-start-windows.md) for the exact hash command and expected startup menu.
+2. Run the EXE, or extract the ZIP and run `install.cmd`. The EXE lets you choose Desktop and Start menu shortcuts. Windows users do not need WSL. This prototype is unsigned. If your organization blocks unsigned applications, ask its administrator rather than weakening device security.
 3. Open AmirahCo CLI. Use the native setup for a supported provider and your own API key, or connect your separately approved tester access. Project folders are not a place to store keys.
 4. Start a chat, create a project, or reopen existing work. For a project, review its generated PRD before choosing Build. Approval of a PRD alone does not dispatch work.
 
@@ -32,4 +32,4 @@ Do not upload API keys, bearer tokens, login links, private project content, ful
 
 ## Updates
 
-The r14 installer includes the signed online update channel. Run `/update` to review an offered version and choose Install update on next safe launch or Later. Close sessions normally before reopening; the app does not force-restart your work. A failed/interrupted update retains the current version and original recovery identity. Older r6 builds need a one-time upgrade to r14 in the same folder to enable this channel. Keep project/profile data outside installed binaries.
+The r22 installer includes the signed online update channel. Run `/update` to review an offered version and choose Install update on next safe launch or Later. Close sessions normally before reopening; the app does not force-restart your work. A failed/interrupted update retains the current version and original recovery identity. Older r6 builds need a one-time upgrade to r22 in the same folder to enable this channel. Keep project/profile data outside installed binaries.

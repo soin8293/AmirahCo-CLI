@@ -1,6 +1,6 @@
 # Windows package
 
-## Native setup wizard (unpublished candidate)
+## Native setup wizard (r22 Windows pilot)
 
 The EXE guides users through license review, installation location and shortcut preferences. It starts PowerShell without a console and reports the current stage and progress in the wizard. **Launch AmirahCo CLI** opens the installed application. Clear the launch option to finish without opening it.
 
@@ -36,7 +36,7 @@ First build the source with the qualified versions in `.node-version` and `.bun-
 
 The runtime base is a separate release asset named `AmirahCoCLI-Pilot-1.0.0-r5-Windows-x64.zip`; its exact outer and payload hashes are pinned in `runtime-base.json`. It supplies the qualified native Node/Python/Git runtimes and notices. The recipe overlays the current built CLI, SDK, scripts and assets, updates the file manifest, and emits EXE/ZIP/checksums. It uses Windows PowerShell, .NET ZIP APIs and the installed .NET Framework C# compiler. It does not fetch credentials or publish anything. Packaging bytes are reproducible inputs; the EXE build itself is not claimed bit-reproducible.
 
-The published r14 package has an active signed update channel. Preserve its public trust policy when preparing a successor; never add the production signing secret to Git or copy private machine settings into a package. Independent Windows installation tests are required before publishing a successor.
+The published r22 package has an active signed update channel. Preserve its public trust policy when preparing a successor; never add the production signing secret to Git or copy private machine settings into a package. Independent Windows installation tests are required before publishing a successor.
 
 For subsequent versions, follow the [update delivery runbook](../../docs/UPDATE-RELEASE-RUNBOOK.md). `prepare-update.mjs` inspects the actual successor ZIP, signs its identity/hash using an external Ed25519 key, and checks acceptance with the shipped verifier. It writes a new feed file locally and never publishes it.
 

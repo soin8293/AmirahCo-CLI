@@ -2,9 +2,9 @@
 
 ## A blank PowerShell window appears during installation
 
-The r14 installer runs a script after you confirm installation. It can stay blank while unpacking and checking files. Wait for the completion dialog before starting another copy. The graphical wizard in the source tree is a newer development build.
+The r14 installer runs a script after you confirm installation. It can stay blank while unpacking and checking files. Wait for the completion dialog before starting another copy. The r22 EXE includes the graphical setup wizard.
 
-If setup exits without confirmation, check the Desktop and Start menu shortcuts. In **Properties**, the target for r14 should reference `1.0.1-pilot.14\bin\amirahcocli.cmd`. Open the shortcut to check startup. If installation failed, record the error and [verify the download](quick-start-windows.md). Keep your existing installation and saved projects intact.
+If setup exits without confirmation, check the Desktop and Start menu shortcuts. In **Properties**, the target for r22 should reference `1.0.1-pilot.22\bin\amirahcocli.cmd`. Open the shortcut to check startup. If installation failed, record the error and [verify the download](quick-start-windows.md). Keep your existing installation and saved projects intact.
 
 Keep the existing session, project files and saved records while diagnosing a failure. Record the last visible message and whether the action may already have happened.
 
@@ -30,11 +30,11 @@ For partner access, sign-in and approval are separate. Pending accounts need mai
 
 ## The artwork is green but the text has lost its colors
 
-**Known issue in the r22 preview.** Some Windows sessions still lose text colors. The cause remains unconfirmed.
+**Known issue in the r22 pilot.** Some Windows sessions still lose text colors. The cause remains unconfirmed.
 
 First open the shortcut that Setup created. If the shortcut and the command behave differently, run `where.exe amirahcocli` in PowerShell. An older source checkout on PATH can still handle the command after an upgrade.
 
-In the r22 Windows preview, an interactive Windows Terminal session can recover text colors when a parent process passes `TERM=dumb`. The launcher leaves redirected output, CI and explicit color preferences alone. To check the display without calling an AI service, choose **New project** and press Enter with the first answer empty. The default dark theme should show the hint in blue and the validation message in red. Press Esc to go back.
+In the r22 Windows pilot, an interactive Windows Terminal session can recover text colors when a parent process passes `TERM=dumb`. The launcher leaves redirected output, CI and explicit color preferences alone. To check the display without calling an AI service, choose **New project** and press Enter with the first answer empty. The default dark theme should show the hint in blue and the validation message in red. Press Esc to go back.
 
 ## An unfinished draft opens with questions
 
@@ -65,7 +65,7 @@ If Build waits, inspect the actual message: approval, Stop, missing context, per
 
 Close other AmirahCo CLI sessions normally, check free space and connectivity, then review `/update` again. A download or installation resumes the same signed update identity; it does not need a new project or conversation.
 
-Older r6 packages need one manual installation of r14 because their update trust is unconfigured. Retained binaries do not authorize a downgrade of project state. Keep `.updates` recovery metadata intact; do not delete a lock because it looks old. See [Windows updates](windows-updates.md).
+Older r6 packages need one manual installation of r22 because their update trust is unconfigured. Retained binaries do not authorize a downgrade of project state. Keep `.updates` recovery metadata intact; do not delete a lock because it looks old. See [Windows updates](windows-updates.md).
 
 ## Remove the app while keeping work
 

@@ -1,6 +1,6 @@
 # Documentation
 
-Start here for the r14 Windows x64 pilot. For source builds, see [architecture and design decisions](ARCHITECTURE.md).
+Start here for the r22 Windows x64 pilot. For source builds, see [architecture and design decisions](ARCHITECTURE.md).
 
 ## Use the app
 

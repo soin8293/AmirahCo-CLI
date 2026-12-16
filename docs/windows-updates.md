@@ -1,6 +1,6 @@
 # Windows updates
 
-The [r14 Windows pilot](quick-start-windows.md) includes the public verification key and signed update feed. Earlier r6 installations need a manual upgrade to r14 to enable this channel. The installer itself is unsigned.
+The [r22 Windows pilot](quick-start-windows.md) includes the public verification key and signed update feed. Earlier r6 installations need a manual upgrade to r22 to enable this channel. The installer itself is unsigned.
 
 ## User flow
 

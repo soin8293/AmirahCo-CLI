@@ -4,12 +4,12 @@
 
 | Build | Distribution | Verification |
 |---|---|---|
-| r14 | [Public pilot](quick-start-windows.md) | EXE, ZIP and checksums published. The installer launches PowerShell without a progress indicator. The signed feed and the unsigned EXE use different verification mechanisms. |
+| r14 | Previous Windows pilot | EXE, ZIP and checksums published. The installer launches PowerShell without a progress indicator. The signed feed and the unsigned EXE use different verification mechanisms. |
 | r17 | Local wizard candidate built from `d218275` | 30 clean-install checks, 40 upgrade checks from r14 and 40 from r16 passed. Wizard suites passed 44 behavior and 31 installation checks. |
 | r18 | Local wizard candidate | 54 wizard behavior checks and 31 installation checks passed with a fixture package. The full candidate passed 32 clean installation and reinstall checks, including shortcut launch and license parity. |
 | r20 | Local project recovery candidate | 48 Windows checks passed, including the r14 update path, shortcut launches and preservation of unfinished work. A simulated expired key produced an explanation that survived a restart. Reopening sent no requests. |
 | r21 | Local terminal color candidate | 32 Windows install and reinstall checks passed. Six themes distinguish errors, warnings, guidance, success and body text. Native tests verified all five review actions at 80×24, 100×26 and 110×32. See the [simulated failure and successful retry](SCREENSHOTS.md#recovering-a-draft). |
-| r22 | Local Windows preview | 42 checks passed for installation over r21 and reinstallation. In a Windows pseudoterminal with an inherited `TERM=dumb` and a Windows Terminal session marker, the same validation message used the default foreground in r21 and red in r22. A saved r21 draft reopened with no AI request. Text color loss was still reported in r22. The cause on affected systems remains open. |
+| r22 | [Public Windows pilot](quick-start-windows.md) | 48 checks passed for the r14 upgrade and 42 for installation over r21. The r14 updater verified the signed live feed and ZIP, then held installation during an active test session. All three public downloads matched their checksums. In a Windows pseudoterminal with an inherited `TERM=dumb` and a Windows Terminal session marker, the same validation message used the default foreground in r21 and red in r22. A saved r21 draft reopened with no AI request. Text color loss was still reported in r22. The cause on affected systems remains open. |
 
 The packaged r18 wizard also completed installation in an isolated folder with both shortcut options and automatic launch disabled. The verification suite exercised animation, logo rendering, progress updates, interrupted installation, retry, and both launch choices. The 22 startup and updater tests passed on native Windows. This is a same-machine test.
 

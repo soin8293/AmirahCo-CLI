@@ -9,7 +9,7 @@
 | Quality repairs and executive decisions | Scoped approved fixes and current work instructions | No blanket automatic quality-repair loop or permission bypass |
 | Completion | Evidence-based refusal guards exist | Owner acceptance and independent review cannot be authored by the worker |
 | Hosted tester keys | Account/manual approval, revoke/replacement and boundary fixtures; prior bounded text/SSE/tool-call probes | Current capacity and grant availability are server-controlled; download/sign-in grants no allowance |
-| Windows installer and updater | [r14 downloads](quick-start-windows.md), checksums and signed updates. Earlier r7 to r8 tests covered interrupted installation and preserved project state. | The EXE is unsigned. The graphical setup wizard is an unpublished candidate. |
+| Windows installer and updater | [r22 downloads](quick-start-windows.md), checksums and signed updates. Earlier r7 to r8 tests covered interrupted installation and preserved project state. | The EXE is unsigned. The EXE includes the wizard. The ZIP uses a script. |
 
 The product goal is low-intervention application building from a reviewed brief. A successful task or simulation does not guarantee hands-free delivery of every application. Real project evidence, current criteria, performed checks, current permissions and remaining budgets govern completion.
 

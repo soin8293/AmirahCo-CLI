@@ -1,6 +1,6 @@
 # AmirahCo CLI screenshot tour
 
-Follow a reading list project from setup through a draft revision. These screenshots show Windows previews r18 through r21. The [published r14 pilot](quick-start-windows.md) uses PowerShell during installation.
+Follow a reading list project from setup through a draft revision. These screenshots show Windows previews r18 through r21. The [r22 Windows pilot](quick-start-windows.md) includes the graphical installer.
 
 [Windows setup](#windows-setup) · [Opening menu](#opening-menu) · [Team size](#team-size) · [Context review](#context-review) · [Recovering a draft](#recovering-a-draft)
 

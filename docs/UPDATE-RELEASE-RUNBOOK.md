@@ -1,10 +1,14 @@
 # Delivering updates
 
-## Current status — November 16, 2026
+## Current status — December 15, 2026
 
-r14 is public: [Windows EXE, ZIP and checksums](https://github.com/soin8293/AmirahCo-CLI/releases/tag/v1.0.1-pilot.14). The existing pilot feed now offers sequence 14 using the same Ed25519 trust identity and state schema as r8. The same-origin r14 ZIP was fully downloaded and matched its signed size/hash before the feed was published. GitHub asset downloads were also verified in full.
+The [r22 Windows pilot](https://github.com/soin8293/AmirahCo-CLI/releases/tag/v1.0.1-pilot.22) is available. The signed pilot feed offers sequence 22. Users can review the offer in `/update` and install on the next safe launch. Keep all published package paths immutable.
 
-Run `/update`, review the offer, choose **Install update on next safe launch**, then close normally and reopen. The updater does not force a running session to restart. r6 and other unconfigured clients need one manual r14 install-over. The installer remains unsigned by Authenticode. Next package changes must use a sequence above all previously allocated sequences; do not replace r14 bytes.
+## Previous release — November 16, 2026
+
+r14 remains available at [Windows EXE, ZIP and checksums](https://github.com/soin8293/AmirahCo-CLI/releases/tag/v1.0.1-pilot.14). The existing pilot feed offered sequence 14 using the same Ed25519 trust identity and state schema as r8. The same-origin r14 ZIP was fully downloaded and matched its signed size/hash before the feed was published. GitHub asset downloads were also verified in full.
+
+Run `/update`, review the offer, choose **Install update on next safe launch**, then close normally and reopen. The updater does not force a running session to restart. r6 and other unconfigured clients need one manual install-over with the current release. The installer remains unsigned by Authenticode. Next package changes must use a sequence above all previously allocated sequences; do not replace r14 bytes.
 
 Before distributing the first update-enabled installer, provision a stable direct HTTPS origin and an Ed25519 signing identity, then bundle **only the public key and feed URL** in `assets/update-policy.json`. Keep the private signing key outside Git, app packages and the website, with restricted access and a recoverable protected backup. A signed update manifest is separate from Windows Authenticode signing of the installer.
 
